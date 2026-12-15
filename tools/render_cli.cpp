@@ -100,6 +100,8 @@ int main (int argc, char** argv)
     if (const char* e = std::getenv ("MOLD_RETREAT")) p.retreat = std::atof (e);
     if (const char* e = std::getenv ("MOLD_SPORE")) p.spore = std::atof (e);
     if (const char* e = std::getenv ("MOLD_ECHO")) p.echo = std::atof (e);
+    if (const char* e = std::getenv ("MOLD_COLONY")) p.colony = std::atoi (e);
+    if (const char* e = std::getenv ("MOLD_GENESEED")) { mold::Rng g; g.s = (uint32_t) std::atoi (e) * 2654435761u + 1u; for (int s = 0; s < 2; ++s) for (int k = 0; k < mold::kGenes; ++k) p.gene[s][k] = g.uni(); }
     const bool trace = std::getenv ("MOLD_TRACE") != nullptr;
 
     Loop lp { sr, bpm, {} };

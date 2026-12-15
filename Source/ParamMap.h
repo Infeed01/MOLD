@@ -9,13 +9,23 @@ enum
     hunger = 0, growth, retreat, space, freeze, memory, form, rate, rangeLo, rangeHi,
     matA, matB, blend, decayA, brightA, dirtA, decayB, brightB, dirtB, spread,
     spore, sporeSize, echo, echoTime, echoFb, corrode, corrodeLink, output,
+    colony, geneA1, geneA2, geneA3, geneA4, geneA5, geneA6, geneB1, geneB2, geneB3, geneB4, geneB5, geneB6,
     count
 };
 static const char* const names[count] =
 {
     "hunger", "growth", "retreat", "space", "freeze", "memory", "form", "rate", "rangeLo", "rangeHi",
     "matA", "matB", "blend", "decayA", "brightA", "dirtA", "decayB", "brightB", "dirtB", "spread",
-    "spore", "sporeSize", "echo", "echoTime", "echoFb", "corrode", "corrodeLink", "output"
+    "spore", "sporeSize", "echo", "echoTime", "echoFb", "corrode", "corrodeLink", "output",
+    "colony", "geneA1", "geneA2", "geneA3", "geneA4", "geneA5", "geneA6", "geneB1", "geneB2", "geneB3", "geneB4", "geneB5", "geneB6"
+};
+// valori predefiniti (veri, non normalizzati): growth e retreat in ms, output in dB, le scelte per indice
+static const float defaults[count] =
+{
+    0.5f, 90.0f, 12.0f, 1.0f, 0.0f, 0.0f, 1.0f, 3.0f, 150.0f, 6000.0f,
+    4.0f, 1.0f, 0.5f, 0.5f, 0.5f, 0.3f, 0.5f, 0.5f, 0.3f, 0.6f,
+    0.25f, 0.55f, 0.15f, 1.0f, 0.45f, 0.0f, 0.0f, 0.0f,
+    0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f
 };
 }
 
@@ -42,5 +52,7 @@ inline mold::Params paramsFromValues (const float* v)
     p.echo = v[pid::echo]; p.echoTime = (int) std::lround (v[pid::echoTime]); p.echoFb = v[pid::echoFb];
     p.corrode = v[pid::corrode]; p.corrodeLink = v[pid::corrodeLink] > 0.5f;
     p.outGain = std::pow (10.0, v[pid::output] / 20.0);
+    p.colony = (int) std::lround (v[pid::colony]);
+    for (int k = 0; k < mold::kGenes; ++k) { p.gene[0][k] = v[pid::geneA1 + k]; p.gene[1][k] = v[pid::geneB1 + k]; }
     return p;
 }

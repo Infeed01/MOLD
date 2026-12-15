@@ -154,6 +154,33 @@ int main()
         check (ok, "tutto al massimo: niente NaN, uscita protetta (picco)", pk);
     }
 
+    // 10. una colonia per nota: suona, ed e piu densa della testa sola su un sidechain spoglio
+    {
+        mold::Params p; p.spore = 0; p.echo = 0; p.mat[0] = p.mat[1] = mold::Organic;
+        const double one = db (rms (run (p, 6.0, 0), 1.0, 6.0));
+        p.colony = 1; auto r = run (p, 6.0, 0);
+        const double per = db (rms (r, 1.0, 6.0));
+        check (r.finite && per > one + 0.5 && per < -8.0, "colonia per nota: piu densa della testa sola (dB di differenza)", per - one);
+        p.form = mold::Swarm; auto r2 = run (p, 4.0, 2);
+        check (r2.finite && db (rms (r2, 1.0, 4.0)) > -45.0, "colonia per nota in SWARM: suona (dB)", db (rms (r2, 1.0, 4.0)));
+    }
+
+    // 11. SEED: 300 materiali mutati a caso, nessuno esplode, tace o perde l'intonazione di troppo
+    {
+        mold::Rng g; g.s = 777u; bool ok = true; double lo = 0, hi = -200; int bad = 0;
+        for (int k = 0; k < 300; ++k)
+        {
+            mold::Params p; p.spore = 0; p.echo = 0; p.mat[0] = p.mat[1] = k % 5; p.form = (k / 5) % 2; p.colony = (k / 10) % 2;
+            for (int s = 0; s < 2; ++s) { for (int i = 0; i < mold::kGenes; ++i) p.gene[s][i] = g.uni(); p.decay[s] = g.uni(); p.bright[s] = g.uni(); p.dirt[s] = g.uni(); }
+            auto r = run (p, 2.0, 0);
+            const double lv = db (rms (r, 0.3, 2.0));
+            lo = std::min (lo, lv); hi = std::max (hi, lv);
+            if (! r.finite || r.peak > 1.21 || lv < -48.0 || lv > -6.0) { ok = false; ++bad; }
+        }
+        check (ok, "SEED: 300 materiali mutati, tutti suonano e restano nei limiti (falliti)", bad);
+        std::printf ("      livelli dei materiali mutati: da %.1f a %.1f dB\n", lo, hi);
+    }
+
     std::printf ("\n%s (%d falliti)\n", fails == 0 ? "TUTTI I TEST PASSATI" : "TEST FALLITI", fails);
     return fails == 0 ? 0 : 1;
 }

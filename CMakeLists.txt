@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(MOLD VERSION 0.1.0)
+project(MOLD VERSION 0.2.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -46,7 +46,7 @@ juce_add_plugin(Mold
 target_sources(Mold PRIVATE Source/PluginProcessor.cpp Source/WebEditor.cpp)
 
 # interfaccia web incorporata nel plugin: funziona offline
-juce_add_binary_data(MoldUI SOURCES ui/index.html)
+juce_add_binary_data(MoldUI SOURCES ui/index.html ui/knob.webp ui/panel.webp ui/back.webp ui/logo.webp presets/factory.txt)
 
 target_compile_definitions(Mold PUBLIC
     JUCE_WEB_BROWSER=1

@@ -22,6 +22,7 @@ constexpr int kSteps = 16;        // posizioni nella battuta ricordate da MEMORY
 constexpr int kCtl = 32;          // campioni tra due aggiornamenti di controllo
 constexpr int kMaxNotes = 16;
 constexpr int kHowlBuf = 8192;
+constexpr int kGenes = 6;
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kLoHz = 60.0, kHiHz = 15000.0;
 
@@ -50,6 +51,8 @@ struct Params
     double corrode = 0.0;
     bool corrodeLink = false;
     double outGain = 1.0;
+    int colony = 0;           // 0: una testa sola con tre voci, 1: una colonia per ogni nota tenuta
+    double gene[2][kGenes] = { { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 }, { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 } };   // l'interno dei materiali (0.5 = originale), mutato da SEED
 };
 
 inline double bandHz (int b) { return kLoHz * std::pow (kHiHz / kLoHz, (double) b / (kBands - 1)); }
@@ -196,9 +199,11 @@ private:
         double f = 440, fcur = 440, age = 0, dur = 0.3, env = 0, life = 1, amp = 0.2, panL = 0.7, panR = 0.7;
         double atkC = 1, relC = 0.999, decay = 0.5, bright = 0.5, dirt = 0.3;
         double ph[6] = {};
-        double s1[12] = {}, s2[12] = {}, c[12] = {}, r2[12] = {}, g[12] = {};
+        double s1[14] = {}, s2[14] = {}, c[14] = {}, r2[14] = {}, g[14] = {};
         int nRes = 0;
         double lp = 0, dc = 0, dcx = 0, vph = 0, jit = 1, shim = 1, shimT = 1;
+        double gn[kGenes] = { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 };
+        double x0 = 0, x1 = 0, x2 = 0, x3 = 0, x4 = 0;   // valori del materiale calcolati alla nascita
         int wait = 0;             // campioni di prova prima di suonare: se intanto la banda si riempie, la nota non nasce
         int hw = 0;
         std::vector<float> howl;
@@ -207,7 +212,8 @@ private:
 
     void removeNote (int i)
     {
-        for (int k = i; k < numNotes - 1; ++k) { notes[k] = notes[k + 1]; held[k] = held[k + 1]; }
+        for (int k = i; k < numNotes - 1; ++k) { notes[k] = notes[k + 1]; held[k] = held[k + 1]; if (p.colony != 0) lastNote[k] = lastNote[k + 1]; }
+        if (p.colony != 0) lastNote[numNotes - 1] = -1.0;
         --numNotes;
     }
 
@@ -286,7 +292,7 @@ private:
         // memoria: si spegne piano
         const float md = (float) std::exp (-dtc / 30.0);
         for (int b = 0; b < kBands; ++b) for (int s = 0; s < kSteps; ++s) mem[b][s] *= md;
-        for (int v = 0; v < 3; ++v) for (int s = 0; s < kSteps; ++s) stepMem[v][s] *= md;
+        for (int v = 0; v < kMaxNotes; ++v) for (int s = 0; s < kSteps; ++s) stepMem[v][s] *= md;
 
         // 5. vita: la nota muore se la sua banda si riempie
         const double lifeDown = std::exp (-dtc / (p.retreat * 0.35 + 0.0007)), lifeUp = 1.0 - std::exp (-dtc / 0.005);
@@ -313,13 +319,14 @@ private:
                 {
                     lastStep = idx;
                     const double stepSec = len * 60.0 / bpm;
-                    for (int v = 0; v < 3; ++v) voiceStep (v, barStep, stepSec, idx);
+                    if (p.colony == 0) for (int v = 0; v < 3; ++v) voiceStep (v, -1, barStep, stepSec, idx);
+                    else for (int i = 0; i < numNotes; ++i) voiceStep (i, i, barStep, stepSec, idx);
                 }
             }
             else
             {
                 static const double density[6] = { 2.0, 4.0, 7.0, 11.0, 18.0, 30.0 };
-                swarmAcc += density[std::max (0, std::min (5, p.rate))] * (0.4 + 1.6 * p.hunger) * dtc;
+                swarmAcc += density[std::max (0, std::min (5, p.rate))] * (0.4 + 1.6 * p.hunger) * dtc * (p.colony == 0 ? 1.0 : std::pow ((double) numNotes, 0.7));
                 while (swarmAcc >= 1.0) { swarmAcc -= 1.0; if (rng.uni() < 0.8f) swarmGrain (barStep); }
             }
         }
@@ -330,18 +337,22 @@ private:
 
     //==========================================================================
     // VOICES: tre voci per registro; ognuna sceglie la nota dell'accordo piu vicina alla precedente tra quelle in una banda libera
-    void voiceStep (int v, int barStep, double stepSec, long idx)
+    void voiceStep (int v, int only, int barStep, double stepSec, long idx)
     {
+        // only < 0: testa sola, la voce v (0..2) sceglie tra tutte le note nel suo registro
+        // only >= 0: colonia della nota "only", che si muove tra le sue ottave in tutto RANGE
         static const double base[3] = { 0.42, 0.7, 0.6 };
-        double prob = base[v] * (0.45 + 0.75 * p.hunger);
+        double prob = (only < 0 ? base[v] : 0.5) * (0.45 + 0.75 * p.hunger);
         prob *= (1.0 - p.memory) + p.memory * (0.25 + 1.5 * stepMem[v][barStep]);
-        if (v == 0 && (idx & 1) != 0) prob *= 0.35;       // la voce bassa preferisce i tempi forti
+        if (only < 0 && v == 0 && (idx & 1) != 0) prob *= 0.35;       // la voce bassa preferisce i tempi forti
+        if (only >= 0) prob *= 0.55 + 0.45 * ((idx + only * 3) % 2 == 0 ? 1.0 : 0.5);   // le colonie non cadono tutte sullo stesso passo
         if (rng.uni() >= prob) return;
 
         const double lr = std::log (p.rangeLo), hr = std::log (p.rangeHi);
-        const double lo = std::exp (lr + (hr - lr) * v / 3.0), hi = std::exp (lr + (hr - lr) * (v + 1) / 3.0);
+        const double lo = only < 0 ? std::exp (lr + (hr - lr) * v / 3.0) : p.rangeLo;
+        const double hi = only < 0 ? std::exp (lr + (hr - lr) * (v + 1) / 3.0) : p.rangeHi;
         double best = -1.0e9; int bestM = -1, bestB = 0;
-        for (int i = 0; i < numNotes; ++i)
+        for (int i = (only < 0 ? 0 : only); i < (only < 0 ? numNotes : only + 1); ++i)
             for (int o = -6; o <= 7; ++o)
             {
                 const int m = notes[i] + 12 * o;
@@ -351,7 +362,7 @@ private:
                 const int b = bandOf (f);
                 if (b < 0 || b >= kBands || bands[(size_t) b].col <= 0.5) continue;
                 double sc = rng.uni() * 2.0 + p.memory * 14.0 * mem[b][barStep];
-                if (lastNote[v] >= 0.0) { sc -= std::fabs (m - lastNote[v]); if (m == (int) lastNote[v]) sc -= 1.5; }
+                if (lastNote[v] >= 0.0) { sc -= std::fabs (m - lastNote[v]) * (only < 0 ? 1.0 : 0.12); if (m == (int) lastNote[v]) sc -= 1.5; }
                 if (sc > best) { best = sc; bestM = m; bestB = b; }
             }
         if (bestM < 0) return;
@@ -413,6 +424,8 @@ private:
         v->active = true; v->slot = slot; v->mat = std::max (0, std::min ((int) kNumMaterials - 1, p.mat[slot]));
         v->band = band; v->f = f; v->fcur = fPrev > 20.0 ? fPrev : f;
         v->decay = p.decay[slot]; v->bright = p.bright[slot]; v->dirt = p.dirt[slot];
+        for (int k = 0; k < kGenes; ++k) v->gn[k] = std::max (0.0, std::min (1.0, p.gene[slot][k]));
+        auto gx = [v] (int k) { return (v->gn[k] - 0.5) * 2.0; };   // -1 .. 1, 0 = originale
         const double pan = 0.5 + 0.5 * p.spread * v->rng.bi();
         v->panL = std::cos (pan * kPi * 0.5); v->panR = std::sin (pan * kPi * 0.5);
         const double dm = std::pow (2.0, (v->decay - 0.5) * 2.6);          // DECAY: da 0.4x a 2.5x
@@ -426,17 +439,23 @@ private:
             {
                 const double t60 = (grain ? 0.5 : 1.6) * dm;
                 v->dur = t60 * 0.9; atk = 0.0008; rel = 0.06; level = 0.16;
+                // geni: 0 parziali stretti o larghi, 1 battimenti, 2 pari contro dispari, 3 quanto durano gli alti, 4 colpo duro o morbido, 5 quinta sopra / ottava sotto
                 static const double ratio[6] = { 1.0, 2.005, 3.012, 4.03, 5.41, 6.8 };
+                const double extra = gx (5);
                 int k = 0;
-                for (int i = 0; i < 6; ++i)
+                for (int i = 0; i < 7; ++i)
                     for (int d = 0; d < 2; ++d)
                     {
-                        const double fr = f * ratio[i] + (d == 1 ? 0.6 + 2.2 * v->rng.uni() : 0.0);
+                        if (i == 6 && (d == 1 || std::fabs (extra) < 0.05)) continue;
+                        const double rt = i == 6 ? (extra > 0 ? 1.5 : 0.5) : std::pow (ratio[i], 1.0 + 0.3 * gx (0));
+                        const double fr = f * rt + (d == 1 ? (0.6 + 2.2 * v->rng.uni()) * std::pow (4.0, gx (1)) : 0.0);
                         if (fr > 0.45 * sr) continue;
-                        const double tk = t60 / (1.0 + 0.55 * i);
+                        const double tk = t60 / (1.0 + std::max (0.05, 0.55 + 0.5 * gx (3)) * (i == 6 ? 0 : i));
                         const double r = std::exp (-6.91 / (tk * sr));
                         const double w = 2.0 * kPi * fr / sr;
-                        const double a = std::pow (i + 1.0, -(1.7 - 1.3 * v->bright)) * (d == 1 ? 0.7 : 1.0);
+                        double a = std::pow ((i == 6 ? 1 : i) + 1.0, -std::max (0.1, 1.7 - 1.3 * v->bright - 0.6 * gx (4))) * (d == 1 ? 0.7 : 1.0);
+                        if (i == 6) a = 0.6 * std::fabs (extra);
+                        else if (i > 0) a *= ((i & 1) != 0) ? 1.0 + 0.8 * gx (2) : 1.0 - 0.8 * gx (2);
                         v->c[k] = 2.0 * r * std::cos (w); v->r2[k] = r * r;
                         v->s1[k] = a * r * std::sin (w); v->s2[k] = 0.0;
                         ++k;
@@ -446,10 +465,21 @@ private:
             }
             case Organic:
                 v->dur = (grain ? 0.14 : std::max (0.12, stepSec * 0.95)) * dm; atk = 0.012; rel = 0.07 * dm; level = 0.2;
+                {
+                    // geni: 0 rapporto del modulatore, 1 formante, 2 velocita del vibrato, 3 profondita del vibrato, 4 glide, 5 durata dell'attacco FM
+                    static const double mr[8] = { 0.5, 0.75, 1.0, 1.0, 1.0, 1.5, 2.0, 3.0 };
+                    v->x0 = mr[std::max (0, std::min (7, (int) std::lround (v->gn[0] * 7.0)))];
+                    v->x1 = 3.0 * std::pow (2.0, gx (1));
+                    v->x2 = 5.6 * std::pow (2.0, gx (2));
+                    v->x3 = 0.007 * (1.0 + gx (3)) * (1.0 + gx (3));
+                    v->x4 = 0.045 * std::pow (4.0, gx (4));
+                }
                 break;
             case Glass:
                 v->dur = (grain ? 0.9 : std::max (0.6, stepSec * 5.0)) * dm;
-                atk = std::max (0.1, std::min (1.5, 0.4 * v->dur)); rel = (0.3 + 0.9 * v->decay); level = 0.13;
+                // geni: 0 scordatura, 1 parziali stretti o larghi, 2 quanto ci mette a gonfiarsi, 3 velocita del luccichio, 4 quinta sopra / ottava sotto, 5 profondita del luccichio
+                atk = std::max (0.05, std::min (2.5, 0.4 * v->dur * std::pow (2.5, gx (2)))); rel = (0.3 + 0.9 * v->decay); level = 0.13;
+                v->x0 = 0.0025 * std::pow (4.0, gx (0)); v->x1 = 1.0 + 0.2 * gx (1); v->x2 = std::pow (4.0, gx (3)); v->x3 = gx (4); v->x4 = std::max (0.0, gx (5));
                 break;
             case Screech:
                 v->dur = (grain ? 0.2 : std::max (0.18, stepSec * 1.6)) * dm; atk = 0.004; rel = 0.04; level = 0.15;
@@ -499,17 +529,17 @@ private:
             }
             case Organic:
             {
-                const double gl = 1.0 - std::exp (-isr / 0.045);
-                const double idx0 = 1.0 + 3.5 * v.bright, idxT = std::max (0.03, 0.3 * v.dur);
+                const double gl = 1.0 - std::exp (-isr / v.x4);
+                const double idx0 = 1.0 + 3.5 * v.bright, idxT = std::max (0.03, 0.3 * v.dur * std::pow (3.0, (v.gn[5] - 0.5) * 2.0));
                 for (int i = 0; i < n; ++i)
                 {
                     const double t = v.age + i * isr;
                     v.fcur += gl * (v.f - v.fcur);
-                    v.vph += 5.6 * isr;
-                    const double vib = 1.0 + 0.007 * std::min (1.0, t / 0.18) * fsin (v.vph);
+                    v.vph += v.x2 * isr;
+                    const double vib = 1.0 + v.x3 * std::min (1.0, t / 0.18) * fsin (v.vph);
                     const double fr = v.fcur * vib;
-                    v.ph[0] += fr * isr; v.ph[1] += fr * isr;          // modulatore 1:1, timbro quasi vocale
-                    v.ph[2] += fr * 3.0 * isr;                          // seconda formante
+                    v.ph[0] += fr * isr; v.ph[1] += fr * v.x0 * isr;   // modulatore 1:1 nell'originale, timbro quasi vocale
+                    v.ph[2] += fr * v.x1 * isr;                          // seconda formante
                     const double idx = idx0 * std::exp (-t / idxT) + 0.35 + 0.5 * v.dirt;
                     const double fb = v.dirt * 0.9 * v.lp;
                     const double m = fsin (v.ph[1] + fb * 0.16);
@@ -521,18 +551,20 @@ private:
             }
             case Glass:
             {
-                static const double det[5] = { 0.9975, 1.0025, 2.002, 2.997, 4.012 };
-                const double amp[5] = { 0.5, 0.5, 0.38 * v.bright + 0.06, 0.24 * v.bright, 0.14 * v.bright * v.bright };
-                const double shC = 1.0 - std::exp (-isr / 0.12);
+                const double rat[6] = { 1.0 - v.x0, 1.0 + v.x0, std::pow (2.002, v.x1), std::pow (2.997, v.x1), std::pow (4.012, v.x1), v.x3 > 0 ? 1.5 : 0.5 };
+                const double amp[6] = { 0.5, 0.5, 0.38 * v.bright + 0.06, 0.24 * v.bright, 0.14 * v.bright * v.bright, 0.35 * std::fabs (v.x3) };
+                const double shC = 1.0 - std::exp (-isr / (0.12 / v.x2));
+                const int shMask = v.x2 > 2.0 ? 511 : (v.x2 < 0.5 ? 8191 : 2047);
+                const double shDepth = std::min (0.95, v.dirt * 0.8 + v.x4 * 0.7);
                 for (int i = 0; i < n; ++i)
                 {
-                    if ((v.hw++ & 2047) == 0) v.shimT = 1.0 - v.dirt * 0.8 * v.rng.uni();   // luccichio lento
+                    if ((v.hw++ & shMask) == 0) v.shimT = 1.0 - shDepth * v.rng.uni();   // luccichio lento
                     v.shim += shC * (v.shimT - v.shim);
                     double s = 0.0;
-                    for (int k = 0; k < 5; ++k)
+                    for (int k = 0; k < 6; ++k)
                     {
-                        const double fr = v.f * det[k];
-                        if (fr > 0.45 * sr) continue;
+                        const double fr = v.f * rat[k];
+                        if (fr > 0.45 * sr || amp[k] < 0.01) continue;
                         v.ph[k] += fr * isr;
                         s += amp[k] * fsin (v.ph[k]);
                     }
@@ -544,13 +576,16 @@ private:
             {
                 // lamiera strisciata: impulsi a scatti dentro i modi di una barra, saturati; alla fine il fischio sale
                 static const double ratio[4] = { 1.0, 2.76, 5.40, 8.93 };
-                const double amp[4] = { 0.3, 1.0, 0.5 + 0.6 * v.bright, 0.2 + 0.7 * v.bright };
-                const double x = (v.age - 0.65 * v.dur) / (0.35 * v.dur);
-                const double wm = x > 0.0 ? 1.0 + 0.12 * std::min (1.0, x) * std::min (1.0, x) : 1.0;
-                const double q = 70.0 - 45.0 * v.dirt;
+                // geni: 0 modi stretti o larghi (barra, lastra), 1 risonanza, 2 il fischio sale o scende, 3 quando parte il fischio, 4 scatti, 5 peso della fondamentale
+                const double gx0 = (v.gn[0] - 0.5) * 2.0, gx1 = (v.gn[1] - 0.5) * 2.0, gx2 = (v.gn[2] - 0.5) * 2.0, gx3 = (v.gn[3] - 0.5) * 2.0, gx4 = (v.gn[4] - 0.5) * 2.0, gx5 = (v.gn[5] - 0.5) * 2.0;
+                const double amp[4] = { 0.3 * std::pow (3.0, gx5), 1.0, 0.5 + 0.6 * v.bright, 0.2 + 0.7 * v.bright };
+                const double ws = std::max (0.15, std::min (0.9, 0.65 - 0.4 * gx3));
+                const double x = (v.age - ws * v.dur) / ((1.0 - ws) * v.dur);
+                const double wm = x > 0.0 ? 1.0 + 0.12 * (1.0 + 2.0 * gx2) * std::min (1.0, x) * std::min (1.0, x) : 1.0;
+                const double q = (70.0 - 45.0 * v.dirt) * std::pow (3.0, gx1);
                 for (int k = 0; k < 4; ++k)
                 {
-                    const double fr = v.f * ratio[k] * wm;
+                    const double fr = v.f * std::pow (ratio[k], 1.0 + 0.4 * gx0) * wm;
                     if (fr > 0.45 * sr) { v.g[k] = 0.0; v.c[k] = 0.0; v.r2[k] = 0.0; continue; }
                     const double r = std::exp (-kPi * fr / (q * sr));
                     v.c[k] = 2.0 * r * std::cos (2.0 * kPi * fr / sr); v.r2[k] = r * r; v.g[k] = amp[k];
@@ -563,7 +598,7 @@ private:
                     if (v.ph[0] >= 1.0)
                     {
                         v.ph[0] -= 1.0;
-                        v.jit = 1.0 + (0.05 + 0.5 * v.dirt) * v.rng.bi();
+                        v.jit = 1.0 + std::min (0.9, (0.05 + 0.5 * v.dirt) * std::pow (3.0, gx4)) * v.rng.bi();
                         exc += 0.55 + 0.45 * v.rng.uni();
                     }
                     double s = 0.0;
@@ -580,8 +615,12 @@ private:
             default:
             {
                 // risonanza sulla nota quasi in autoscillazione: si sporca crescendo, glide, vibrato che accelera
-                const double gl = 1.0 - std::exp (-isr / 0.05);
-                const double lpc = 1.0 - std::exp (-2.0 * kPi * (1800.0 + 9000.0 * v.bright) * isr);
+                // geni: 0 profondita del vibrato, 1 quanto accelera, 2 piega dell'onda, 3 glide, 4 smorzamento, 5 fiato
+                const double hx0 = 0.008 * std::pow (4.0, (v.gn[0] - 0.5) * 2.0), hx1 = 7.0 * std::pow (2.5, (v.gn[1] - 0.5) * 2.0), hx2 = 1.8 * std::pow (2.0, (v.gn[2] - 0.5) * 2.0);
+                const double foldMix = std::max (0.0, std::min (1.0, (v.dirt - 0.4) + std::max (0.0, (v.gn[2] - 0.5) * 1.2)));
+                const double breath = 0.012 * std::pow (8.0, (v.gn[5] - 0.5) * 2.0);
+                const double gl = 1.0 - std::exp (-isr / (0.05 * std::pow (4.0, (v.gn[3] - 0.5) * 2.0)));
+                const double lpc = 1.0 - std::exp (-2.0 * kPi * std::min (0.4 * sr, (1800.0 + 9000.0 * v.bright) * std::pow (2.0, (v.gn[4] - 0.5) * 2.0)) * isr);
                 const double fbk = 0.985 + 0.0135 * v.decay;
                 const int mask = kHowlBuf - 1;
                 for (int i = 0; i < n; ++i)
@@ -589,8 +628,8 @@ private:
                     const double t = v.age + i * isr;
                     const double prog = std::min (1.0, t / v.dur);
                     v.fcur += gl * (v.f - v.fcur);
-                    v.vph += (3.0 + 7.0 * prog) * isr;
-                    const double fr = v.fcur * (1.0 + 0.008 * std::min (1.0, t / 0.15) * fsin (v.vph));
+                    v.vph += (3.0 + hx1 * prog) * isr;
+                    const double fr = v.fcur * (1.0 + hx0 * std::min (1.0, t / 0.15) * fsin (v.vph));
                     double d = sr / fr - 0.6;
                     d = std::max (2.0, std::min ((double) kHowlBuf - 4.0, d));
                     const double rp = (double) v.hw - d;
@@ -601,9 +640,9 @@ private:
                     v.lp += lpc * (rd - v.lp);
                     const double g = 1.04 + (0.5 + 3.5 * v.dirt) * prog;
                     double s = std::tanh (g * v.lp);
-                    if (v.dirt > 0.4) s += (v.dirt - 0.4) * (std::sin (1.8 * g * v.lp) - s);
+                    if (foldMix > 0.0) s += foldMix * (std::sin (hx2 * g * v.lp) - s);
                     const double hp = s - v.dcx + 0.995 * v.dc; v.dcx = s; v.dc = hp;   // niente continua nel ciclo
-                    const double exc = v.rng.bi() * (t < 0.03 ? 0.5 * (1.0 - t / 0.03) : 0.012);
+                    const double exc = v.rng.bi() * (t < 0.03 ? 0.5 * (1.0 - t / 0.03) + breath : breath);
                     v.howl[(size_t) (v.hw & mask)] = (float) (exc + fbk * hp);
                     v.hw = (v.hw + 1) & 0x3fffffff;
                     out[i] = (float) (hp * 0.7);
@@ -653,7 +692,7 @@ private:
         float fg[4];
         for (int i = 0; i < 4; ++i) fg[i] = (float) std::pow (10.0, -3.0 * (double) fdn[i].size() / (t60 * sr));
         const float damp = (float) (1.0 - std::exp (-2.0 * kPi * (2500.0 + 6000.0 * (1.0 - p.sporeSize)) / sr));
-        const float rMix = (float) p.spore;
+        const float rMix = (float) (p.spore * 1.5 / std::sqrt (1.0 + 0.8 * t60));   // le code lunghe non devono gonfiare il volume
         const float gE = (float) gateEcho, gS = (float) gateSpore, og = (float) p.outGain;
         const double dcK = 1.0 - 2.0 * kPi * 18.0 / sr;
 
@@ -715,10 +754,10 @@ private:
     std::array<Band, kBands> bands;
     std::array<Voice, kMaxVoices> voices;
     float mem[kBands][kSteps] = {};
-    float stepMem[3][kSteps] = {};
+    float stepMem[kMaxNotes][kSteps] = {};
     std::array<float, kBands> act {};
     int notes[kMaxNotes] = {}; bool held[kMaxNotes] = {}; int numNotes = 0;
-    double velocity = 0.8, lastNote[3] = { -1, -1, -1 };
+    double velocity = 0.8, lastNote[kMaxNotes] = {};
     int ctlCount = 0; long lastStep = -1;
     double swarmAcc = 0.0, gateEcho = 1.0, gateSpore = 1.0, spaceAvg = 1.0, scSilence = 1.0e9;
     Rng rng;

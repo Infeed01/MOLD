@@ -49,6 +49,9 @@ public:
         o->setProperty ("params", list);
         o->setProperty ("uis", proc.getUiState());
         o->setProperty ("version", JucePlugin_VersionString);
+        o->setProperty ("presets", presetList());
+        o->setProperty ("preset", proc.currentPreset.load());
+        lastPresetVersion = proc.presetVersion.load();
         return juce::var (o);
     }
 
@@ -75,6 +78,9 @@ public:
         o->setProperty ("notes", proc.noteCount.load());
         o->setProperty ("space", proc.uiSpace.load());
         o->setProperty ("play", proc.hostPlaying.load());
+        o->setProperty ("preset", proc.currentPreset.load());
+        o->setProperty ("likes", proc.tasteLikes.load()); o->setProperty ("dislikes", proc.tasteDislikes.load());
+        if (const int pv = proc.presetVersion.load(); pv != lastPresetVersion) { lastPresetVersion = pv; o->setProperty ("presets", presetList()); }
         // la mappa: livello del mix, muffa, memoria e note che suonano, banda per banda
         juce::Array<juce::var> lv, col, mem, act;
         auto q = [] (float x) { return std::round (juce::jlimit (0.0f, 1.0f, x) * 1000.0f) / 1000.0f; };
@@ -91,6 +97,12 @@ public:
     {
         const auto t = msg.getProperty ("t", "").toString();
         if (t == "uistate") { proc.setUiState (msg.getProperty ("s", "").toString()); return; }
+        if (t == "preset") { proc.loadPreset ((int) msg.getProperty ("i", -1)); return; }
+        if (t == "savePreset") { proc.saveUserPreset (msg.getProperty ("name", "").toString()); return; }
+        if (t == "seed") { proc.seed(); return; }
+        if (t == "mutate") { proc.mutate(); return; }
+        if (t == "original") { proc.originalMaterials(); return; }
+        if (t == "rate") { proc.rateCurrent ((bool) msg.getProperty ("like", false)); return; }
         const auto id = msg.getProperty ("id", "").toString();
         auto* r = id.isNotEmpty() ? proc.apvts.getParameter (id) : nullptr;
         if (r == nullptr) return;
@@ -107,6 +119,20 @@ public:
     }
 
 private:
+    juce::var presetList() const
+    {
+        juce::Array<juce::var> all;
+        for (int i = 0; i < proc.getNumPresets(); ++i)
+        {
+            const auto& p = proc.getPreset (i);
+            auto* o = new juce::DynamicObject();
+            o->setProperty ("n", p.name); o->setProperty ("c", p.category); o->setProperty ("u", p.user);
+            all.add (juce::var (o));
+        }
+        return all;
+    }
+
+    int lastPresetVersion = 0;
     MoldProcessor& proc;
     std::vector<juce::RangedAudioParameter*> params;
     std::vector<float> lastSent;

@@ -4,126 +4,117 @@
 <meta charset="utf-8">
 <title>MOLD</title>
 <style>
-:root{--bg:#0b0d0c;--pan:#121614;--pan2:#171c19;--line:#242b27;--tx:#cfd8d1;--dim:#748078;--acc:#b9f24a;--acc2:#3fe0b0;--ice:#8fd8ff;--mem:#8a5cf0;--warn:#ff9a4a}
-*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none}
-html,body{width:100%;height:100%;background:var(--bg);overflow:hidden;font:11px/1.2 "Helvetica Neue",Helvetica,Arial,sans-serif;color:var(--tx);cursor:default}
-#app{position:absolute;left:0;top:0;width:1180px;height:760px;transform-origin:0 0;padding:14px 20px 0}
-header{display:flex;align-items:center;height:36px;gap:14px}
-#logo{font-size:26px;font-weight:800;letter-spacing:.34em;color:var(--acc)}
-#sub{color:var(--dim);letter-spacing:.22em;font-size:10px}
-#ver{color:var(--dim);font-size:10px}
-#stat{margin-left:auto;display:flex;gap:18px;align-items:center;color:var(--dim);letter-spacing:.12em;font-size:10px}
-#stat b{color:var(--tx);font-weight:600}
-#scled{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2a322d;margin-right:6px;vertical-align:-1px}
-#mapwrap{position:relative;margin-top:8px;height:290px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:#070908}
+:root{--bg:#0b0d0c;--box:#141715;--line:#262b27;--line2:#30363a;--txt:#e8eaed;--lbl:#a3a9b3;--dim:#5b6470;--acc:#b9f24a;--acc2:#3fe0b0;--ice:#8fd8ff;--mem:#8a5cf0;--warn:#ff9a4a}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);overflow:hidden}
+body{font-family:"Avenir Next","Helvetica Neue","Segoe UI",Arial,sans-serif;color:var(--txt);cursor:default}
+.mono,.kw span,.kw em,.p,select,#hint,.lab,#stat,input{font-family:ui-monospace,Menlo,Consolas,monospace}
+#app{position:absolute;left:0;top:0;width:1180px;height:760px;transform-origin:0 0;display:flex;flex-direction:column;background:#08090b url(back.webp) center/cover}
+#creep{position:absolute;left:0;top:0;width:1180px;height:760px;pointer-events:none;z-index:20;mix-blend-mode:screen}
+#top{height:50px;flex:none;background:linear-gradient(#ffffff06,#0000);padding:0 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+#top h1{margin:0;font-size:21px;letter-spacing:.22em}
+#inlogo{height:30px;width:auto;margin:0 6px 0 2px;filter:drop-shadow(0 1px 1px #000) drop-shadow(0 0 6px rgba(150,240,60,.25));opacity:.92;pointer-events:none}
+#stat{margin-left:auto;display:flex;gap:14px;align-items:center;color:var(--lbl);font-size:10px;letter-spacing:.06em;white-space:nowrap}
+#stat b{color:var(--txt)}
+#scled{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2a322d;margin-right:5px;vertical-align:-1px}
+#mapwrap{position:relative;flex:none;margin:10px 16px 0;height:322px;border:1px solid var(--acc);border-radius:10px;overflow:hidden;background:#070908}
 #map,#ovl{position:absolute;left:0;top:0;width:100%;height:100%}
-#legend{position:absolute;right:10px;top:8px;display:flex;gap:12px;font-size:9px;letter-spacing:.14em;color:var(--dim)}
+#legend{position:absolute;right:12px;top:9px;display:flex;gap:12px;font:700 9px ui-monospace,Menlo,monospace;letter-spacing:.1em;color:var(--lbl)}
 #legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:-1px}
-#nosc{position:absolute;left:12px;top:8px;font-size:9px;letter-spacing:.14em;color:var(--warn)}
-.row{display:flex;gap:12px;margin-top:12px}
-.pan{background:var(--pan);border:1px solid var(--line);border-radius:8px;padding:10px 12px;position:relative}
-.pan h3{font-size:9px;letter-spacing:.24em;color:var(--dim);font-weight:600;margin-bottom:8px}
-.kn{display:inline-flex;flex-direction:column;align-items:center;width:64px;touch-action:none}
-.kn .k{width:44px;height:44px;border-radius:50%;position:relative;background:conic-gradient(from 225deg,var(--acc) 0%,#2c342f 0 75%,transparent 0)}
-.kn .k::after{content:"";position:absolute;inset:5px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#2a312d,#131715 70%);box-shadow:0 2px 5px #000a}
-.kn .k i{position:absolute;left:50%;top:50%;width:2px;height:17px;margin:-17px 0 0 -1px;background:var(--tx);border-radius:1px;transform-origin:50% 100%;z-index:2}
-.kn span{margin-top:5px;font-size:9px;letter-spacing:.16em;color:var(--tx)}
-.kn em{font-style:normal;font-size:9px;color:var(--dim);margin-top:2px;height:11px}
-.kn.big{width:190px}
-.kn.big .k{width:150px;height:150px}
-.kn.big .k::after{inset:12px}
-.kn.big .k i{width:3px;height:60px;margin:-60px 0 0 -1.5px}
-.kn.big span{font-size:15px;letter-spacing:.4em;color:var(--acc);margin-top:10px;font-weight:700}
-.kn.big em{font-size:11px;margin-top:4px}
-#hcv{position:absolute;left:12px;top:12px;width:126px;height:126px;border-radius:50%;z-index:1;pointer-events:none}
-.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden}
-.seg button{background:none;border:0;border-right:1px solid var(--line);color:var(--dim);font:inherit;font-size:9px;letter-spacing:.12em;padding:6px 7px;cursor:pointer}
-.seg button:last-child{border-right:0}
-.seg button.on{background:var(--acc);color:#0b0d0c;font-weight:700}
-.seg.b button.on{background:var(--acc2)}
-.tg{border:1px solid var(--line);border-radius:5px;background:none;color:var(--dim);font:inherit;font-size:9px;letter-spacing:.16em;padding:6px 10px;cursor:pointer}
-.tg.on{background:var(--ice);color:#06202c;border-color:var(--ice);font-weight:700}
-.tg.link.on{background:var(--warn);border-color:var(--warn);color:#2a1200}
-.lab{font-size:9px;letter-spacing:.16em;color:var(--dim);margin-right:8px}
-.line{display:flex;align-items:center;margin-top:8px}
+#nosc{position:absolute;left:40px;top:9px;font:700 9px ui-monospace,Menlo,monospace;letter-spacing:.1em;color:var(--warn)}
+.rw{display:flex;gap:10px;margin:10px 16px 0;flex:none}
+.box{min-width:0;background:#15171b url(panel.webp) center/cover;box-shadow:inset 0 1px 0 #ffffff12,inset 0 -1px 0 #00000080,0 3px 10px #0009;border:1px solid var(--line);border-radius:8px;padding:9px 12px;display:flex;flex-direction:column;gap:7px}
+.hd{display:flex;align-items:center;font-weight:700;font-size:11px;letter-spacing:.12em;min-height:22px;gap:6px}
+.row{display:flex;gap:6px;align-items:center}
+.sp{flex:1}
+.lab{font-size:9px;font-weight:700;letter-spacing:.08em;color:var(--lbl)}
+.kw{display:flex;flex-direction:column;align-items:center;gap:3px;width:56px;cursor:ns-resize;touch-action:none}
+.kw span{font-size:9px;color:var(--lbl);letter-spacing:.04em;white-space:nowrap}
+.kw em{font-style:normal;font-size:9px;color:var(--dim);height:10px;white-space:nowrap}
+.k{position:relative;width:42px;height:42px;border-radius:50%}
+.k b{position:absolute;inset:0;border-radius:50%;background-image:url(knob.webp);background-size:1600% 800%;filter:drop-shadow(0 2px 2px #000b)}
+.kw.sm{width:48px}.kw.sm .k{width:34px;height:34px}
+.kw.big{width:170px;cursor:ns-resize}.kw.big .k{width:132px;height:132px}
+.kw.big span{font:700 17px "Avenir Next","Helvetica Neue",Arial,sans-serif;letter-spacing:.24em;color:var(--txt);margin-top:4px}
+.kw.big em{font-size:13px;color:var(--acc);font-weight:700}
+.p{font-weight:700;font-size:10px;letter-spacing:.06em;color:var(--lbl);background:#1d2026;border:1px solid var(--line2);border-radius:4px;padding:5px 7px;cursor:pointer;white-space:nowrap}
+.p.on{color:#14161a;background:var(--acc);border-color:var(--acc)}
+.sg{display:flex;gap:3px}
+.sg.b .p.on{background:var(--acc2);border-color:var(--acc2)}
+.p.ice.on{background:var(--ice);border-color:var(--ice)}
+.p.warn.on{background:var(--warn);border-color:var(--warn)}
+.p.act:hover{color:var(--txt);border-color:var(--acc)}
+select,input{font-size:10px;font-weight:700;color:var(--txt);background:#1d2026;border:1px solid var(--line2);border-radius:4px;padding:4px 4px;min-width:0;outline:none}
 .sl{position:relative;height:18px;flex:1;touch-action:none;cursor:ew-resize}
-.sl::before{content:"";position:absolute;left:0;right:0;top:8px;height:2px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
-.sl i{position:absolute;top:2px;width:6px;height:14px;margin-left:-3px;background:var(--tx);border-radius:2px}
-#hint{position:absolute;left:20px;right:20px;bottom:10px;height:16px;color:var(--dim);font-size:10px;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mt{font-size:11px;font-weight:700;letter-spacing:.2em;margin-right:8px;width:14px;display:inline-block}
+.sl::before{content:"";position:absolute;left:0;right:0;top:8px;height:3px;border-radius:2px;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.sl i{position:absolute;top:1px;width:7px;height:16px;margin-left:-3px;background:var(--txt);border-radius:2px;box-shadow:0 1px 3px #000}
+.mt{font:700 13px ui-monospace,Menlo,monospace;width:14px}
+#hint{flex:1;margin:8px 20px 0;font-size:11px;color:var(--lbl);line-height:14px;overflow:hidden}
+#taste{font:700 9px ui-monospace,Menlo,monospace;color:var(--dim);letter-spacing:.06em}
 </style>
 </head>
 <body>
 <div id="app">
- <header>
-  <div id="logo">MOLD</div><div id="sub">INFEED · GROWS IN THE EMPTY SPACE OF YOUR MIX</div><div id="ver"></div>
-  <div id="stat"><span><i id="scled"></i>SIDECHAIN <b id="sctx">—</b></span><span>SPACE <b id="sptx">100%</b></span><span>NOTES <b id="nttx">0</b></span><span>VOICES <b id="vctx">0</b></span><span><b id="bptx">120</b> BPM</span></div>
- </header>
+ <div id="top"><h1>MOLD</h1><img id="inlogo" src="logo.webp" alt="INFEED"><span class="mono" id="ver" style="font-size:10px;color:var(--dim)"></span>
+  <div class="row" style="gap:4px;margin-left:8px"><select id="pcat" style="width:104px"></select><button class="p act" id="pprev">&#9664;</button><select id="psel" style="width:176px"></select><button class="p act" id="pnext">&#9654;</button><button class="p act" id="psave">SAVE</button><input id="pname" placeholder="name + Enter" style="display:none;width:120px;user-select:text;-webkit-user-select:text"></div>
+  <div id="stat"><span><i id="scled"></i>SIDECHAIN <b id="sctx">-</b></span><span>SPACE <b id="sptx">100%</b></span><span>NOTES <b id="nttx">0</b></span><span>VOICES <b id="vctx">0</b></span><span><b id="bptx">120</b> BPM</span></div>
+ </div>
 
- <div id="mapwrap"><canvas id="map" width="1140" height="290"></canvas><canvas id="ovl" width="1140" height="290"></canvas>
+ <div id="mapwrap"><canvas id="map" width="1146" height="322"></canvas><canvas id="ovl" width="1146" height="322"></canvas>
   <div id="nosc"></div>
   <div id="legend"><span><i style="background:#8a908c"></i>MIX</span><span><i style="background:var(--acc)"></i>MOLD</span><span><i style="background:#fff"></i>NOTES</span><span><i style="background:var(--mem)"></i>MEMORY</span><span><i style="background:var(--ice)"></i>FROZEN</span></div>
  </div>
 
- <div class="row">
-  <div class="pan" style="width:330px">
-   <h3>COLONY</h3>
-   <div class="kn" data-k="growth"><div class="k"><i></i></div><span>GROWTH</span><em></em></div>
-   <div class="kn" data-k="retreat"><div class="k"><i></i></div><span>RETREAT</span><em></em></div>
-   <div class="kn" data-k="memory"><div class="k"><i></i></div><span>MEMORY</span><em></em></div>
-   <div class="kn" data-k="spread"><div class="k"><i></i></div><span>SPREAD</span><em></em></div>
-   <div class="line"><span class="lab" style="width:38px">SPACE</span><div class="seg" data-s="space"></div><span style="flex:1"></span><button class="tg" data-t="freeze">FREEZE</button></div>
-   <div class="line"><span class="lab" style="width:38px">FORM</span><div class="seg" data-s="form"></div></div>
-   <div class="line"><span class="lab" style="width:38px">RATE</span><div class="seg b" data-s="rate"></div></div>
-  </div>
-
-  <div class="pan" style="width:214px;display:flex;justify-content:center;align-items:center">
-   <div class="kn big" data-k="hunger"><div class="k"><canvas id="hcv" width="252" height="252"></canvas><i></i></div><span>HUNGER</span><em></em></div>
-  </div>
-
-  <div class="pan" style="flex:1">
-   <h3>MATERIAL</h3>
-   <div class="line" style="margin-top:0"><span class="mt" style="color:var(--acc)">A</span><div class="seg" data-s="matA"></div></div>
-   <div style="margin-top:6px;padding-left:22px">
-    <div class="kn" data-k="decayA"><div class="k"><i></i></div><span>DECAY</span><em></em></div>
-    <div class="kn" data-k="brightA"><div class="k"><i></i></div><span>BRIGHT</span><em></em></div>
-    <div class="kn" data-k="dirtA"><div class="k"><i></i></div><span>DIRT</span><em></em></div>
-    <div class="kn" data-k="rangeLo" style="margin-left:60px"><div class="k"><i></i></div><span>RANGE LO</span><em></em></div>
-    <div class="kn" data-k="rangeHi"><div class="k"><i></i></div><span>RANGE HI</span><em></em></div>
+ <div class="rw">
+  <div class="box" style="width:318px">
+   <div class="hd">COLONY<span class="sp"></span><button class="p ice" data-t="freeze">FREEZE</button></div>
+   <div class="row" style="justify-content:space-between">
+    <div class="kw" data-k="growth"><div class="k"><b></b></div><span>GROWTH</span><em></em></div>
+    <div class="kw" data-k="retreat"><div class="k"><b></b></div><span>RETREAT</span><em></em></div>
+    <div class="kw" data-k="memory"><div class="k"><b></b></div><span>MEMORY</span><em></em></div>
+    <div class="kw" data-k="spread"><div class="k"><b></b></div><span>SPREAD</span><em></em></div>
    </div>
-   <div class="line"><span class="lab" style="width:60px">A BELOW</span><div class="sl" data-l="blend"><i></i></div><span class="lab" style="margin:0 0 0 8px;width:60px;text-align:right">B ABOVE</span></div>
-   <div class="line"><span class="mt" style="color:var(--acc2)">B</span><div class="seg b" data-s="matB"></div>
-    <span style="flex:1"></span>
-    <div class="kn" data-k="decayB" style="width:54px"><div class="k" style="width:34px;height:34px"><i style="height:13px;margin-top:-13px"></i></div><span>DECAY</span></div>
-    <div class="kn" data-k="brightB" style="width:54px"><div class="k" style="width:34px;height:34px"><i style="height:13px;margin-top:-13px"></i></div><span>BRIGHT</span></div>
-    <div class="kn" data-k="dirtB" style="width:54px"><div class="k" style="width:34px;height:34px"><i style="height:13px;margin-top:-13px"></i></div><span>DIRT</span></div>
+   <div class="row"><span class="lab" style="width:40px">SPACE</span><div class="sg" data-s="space"></div><span class="sp"></span><span class="lab">FORM</span><div class="sg" data-s="form"></div></div>
+   <div class="row"><span class="lab" style="width:40px">CHORD</span><div class="sg" data-s="colony"></div></div>
+   <div class="row"><span class="lab" style="width:40px">RATE</span><div class="sg b" data-s="rate"></div></div>
+  </div>
+
+  <div class="box" style="width:196px;align-items:center;justify-content:center">
+   <div class="kw big" data-k="hunger"><div class="k"><b></b></div><span>HUNGER</span><em></em></div>
+  </div>
+
+  <div class="box" style="flex:1">
+   <div class="hd">MATERIAL<span class="sp"></span><span id="taste"></span>
+    <button class="p act" id="bSeed" style="color:#14161a;background:var(--acc);border-color:var(--acc)">SEED</button><button class="p act" id="bMut">MUTATE</button><button class="p act" id="bKeep">KEEP</button><button class="p act" id="bTrash">TRASH</button><button class="p act" id="bOrig">ORIGINAL</button></div>
+   <div class="row"><span class="mt" style="color:var(--acc)">A</span><div class="sg" data-s="matA"></div><span class="sp"></span>
+    <div class="kw sm" data-k="decayA"><div class="k"><b></b></div><span>DECAY</span></div>
+    <div class="kw sm" data-k="brightA"><div class="k"><b></b></div><span>BRIGHT</span></div>
+    <div class="kw sm" data-k="dirtA"><div class="k"><b></b></div><span>DIRT</span></div>
+   </div>
+   <div class="row"><span class="lab" style="width:52px">A BELOW</span><div class="sl" data-l="blend"><i></i></div><span class="lab" style="width:52px;text-align:right">B ABOVE</span></div>
+   <div class="row"><span class="mt" style="color:var(--acc2)">B</span><div class="sg b" data-s="matB"></div><span class="sp"></span>
+    <div class="kw sm" data-k="decayB"><div class="k"><b></b></div><span>DECAY</span></div>
+    <div class="kw sm" data-k="brightB"><div class="k"><b></b></div><span>BRIGHT</span></div>
+    <div class="kw sm" data-k="dirtB"><div class="k"><b></b></div><span>DIRT</span></div>
    </div>
   </div>
  </div>
 
- <div class="row">
-  <div class="pan" style="width:190px"><h3>SPORE · REVERB</h3>
-   <div class="kn" data-k="spore"><div class="k"><i></i></div><span>MIX</span><em></em></div>
-   <div class="kn" data-k="sporeSize"><div class="k"><i></i></div><span>SIZE</span><em></em></div>
-  </div>
-  <div class="pan" style="width:330px"><h3>ECHO · DELAY</h3>
-   <div style="display:flex;align-items:center">
-    <div class="kn" data-k="echo"><div class="k"><i></i></div><span>MIX</span><em></em></div>
-    <div class="kn" data-k="echoFb"><div class="k"><i></i></div><span>FEEDBACK</span><em></em></div>
-    <div style="margin-left:14px"><div class="lab" style="margin-bottom:6px">TIME</div><div class="seg" data-s="echoTime"></div></div>
-   </div>
-  </div>
-  <div class="pan" style="width:250px"><h3>CORRODE · SATURATION</h3>
-   <div style="display:flex;align-items:center">
-    <div class="kn" data-k="corrode"><div class="k"><i></i></div><span>AMOUNT</span><em></em></div>
-    <button class="tg link" data-t="corrodeLink" style="margin-left:14px">FOLLOW HUNGER</button>
-   </div>
-  </div>
-  <div class="pan" style="flex:1"><h3>OUT</h3>
-   <div class="kn" data-k="output"><div class="k"><i></i></div><span>OUTPUT</span><em></em></div>
-  </div>
+ <div class="rw">
+  <div class="box" style="width:150px"><div class="hd">RANGE</div>
+   <div class="row"><div class="kw" data-k="rangeLo"><div class="k"><b></b></div><span>LOW</span><em></em></div><div class="kw" data-k="rangeHi"><div class="k"><b></b></div><span>HIGH</span><em></em></div></div></div>
+  <div class="box" style="width:150px"><div class="hd">SPORE <span class="lab">REVERB</span></div>
+   <div class="row"><div class="kw" data-k="spore"><div class="k"><b></b></div><span>MIX</span><em></em></div><div class="kw" data-k="sporeSize"><div class="k"><b></b></div><span>SIZE</span><em></em></div></div></div>
+  <div class="box" style="width:300px"><div class="hd">ECHO <span class="lab">DELAY</span></div>
+   <div class="row"><div class="kw" data-k="echo"><div class="k"><b></b></div><span>MIX</span><em></em></div><div class="kw" data-k="echoFb"><div class="k"><b></b></div><span>FEEDBACK</span><em></em></div>
+    <div style="margin-left:10px"><div class="lab" style="margin-bottom:6px">TIME</div><div class="sg" data-s="echoTime"></div></div></div></div>
+  <div class="box" style="width:230px"><div class="hd">CORRODE <span class="lab">SATURATION</span></div>
+   <div class="row"><div class="kw" data-k="corrode"><div class="k"><b></b></div><span>AMOUNT</span><em></em></div><button class="p warn" data-t="corrodeLink" style="margin-left:10px">FOLLOW HUNGER</button></div></div>
+  <div class="box" style="flex:1"><div class="hd">OUT</div>
+   <div class="row"><div class="kw" data-k="output"><div class="k"><b></b></div><span>OUTPUT</span><em></em></div></div></div>
  </div>
- <div id="hint">Hold a chord, pick the mix in the sidechain menu of the instrument, and the mold grows where the mix leaves room.</div>
+ <div id="hint">Hold a chord, pick what MOLD listens to in the sidechain menu of the instrument, and the mold grows where that leaves room.</div>
+ <canvas id="creep" width="295" height="190"></canvas>
 </div>
 
 <script>
@@ -133,6 +124,7 @@ const send=o=>{if(BE)BE.emitEvent("ui",o)};
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const PR={},ups=[];const NB=30;
 let lv=new Array(NB).fill(0),col=new Array(NB).fill(1),mem=new Array(NB).fill(0),act=new Array(NB).fill(0),scLevel=0,space=1,voices=0;
+let PRESETS=[],CURP=-1,PCAT="";
 const HINT={set t(v){$("#hint").textContent=v}};
 const bandHz=b=>60*Math.pow(250,b/(NB-1));
 
@@ -141,11 +133,12 @@ growth:"How long the mold needs to colonise a free space. Short = it jumps into 
 retreat:"How fast it runs when the space fills up. Short = it ducks cleanly under the kick, long = it gets squashed.",
 memory:"The mold remembers where it lived (bands and positions in the bar) and goes back there. At zero it is free, at max it almost repeats a pattern.",
 spread:"Stereo width of the voices and grains.",
-space:"ABS: grows only where there is real silence (bare loops, breaks). REL: a band is free when it drops below its usual level (full tracks, between the kicks).",
+space:"ABS: grows only where there is real silence (bare loops, drum groups, breaks). REL: a band is free when it drops below its usual level (full tracks, between the kicks).",
 freeze:"Freezes the map of free space: the texture stays even if the mix changes. Good to automate.",
-form:"SWARM: scattered grains on the harmonics of your notes. VOICES: three voices in time that play the notes of the held chord.",
+form:"SWARM: scattered grains on the harmonics of your notes. VOICES: voices in time that play the notes of the held chord.",
+colony:"ONE BRAIN: three voices (low, mid, high) share the chord, cleaner on a full track. PER NOTE: every held note grows its own colony, denser, for a bare sidechain like a drum group.",
 rate:"VOICES: rhythmic division. SWARM: grain density.",
-matA:"Material A (the lower one when BLEND is in the middle).",matB:"Material B (the upper one when BLEND is in the middle).",
+matA:"Material A (the lower one when the slider is in the middle).",matB:"Material B (the upper one when the slider is in the middle).",
 blend:"Left: only A. Middle: A below, B above. Right: only B.",
 decayA:"A: how long each sound lasts.",brightA:"A: brightness.",dirtA:"A: dirt, roughness, jitter.",
 decayB:"B: how long each sound lasts.",brightB:"B: brightness.",dirtB:"B: dirt, roughness, jitter.",
@@ -153,26 +146,27 @@ rangeLo:"Lowest register where the mold can live.",rangeHi:"Highest register whe
 spore:"Reverb whose tail grows only in the holes and shuts when the kick comes in.",sporeSize:"Size and length of the tail.",
 echo:"Delay: repeats that would land on a full space get quieter or skipped.",echoFb:"Number of repeats.",echoTime:"Delay time, synced to the project tempo.",
 corrode:"Saturation: hardens the materials when you need more industrial.",corrodeLink:"The hungrier the mold, the dirtier it gets.",
-output:"Output volume."};
+output:"Output volume. Presets and SEED never touch it."};
 
 function fmt(id,v){const p=PR[id];
  if(id==="growth"||id==="retreat")return v>=1000?(v/1000).toFixed(2)+" s":(v<10?v.toFixed(1):Math.round(v))+" ms";
  if(id==="rangeLo"||id==="rangeHi")return v>=1000?(v/1000).toFixed(1)+" kHz":Math.round(v)+" Hz";
  if(id==="output")return (v>0?"+":"")+v.toFixed(1)+" dB";
  return Math.round((v-p.min)/(p.max-p.min)*100)+"%"}
+function prevV(p,n){if(p.type!=="float")return p.type==="choice"?Math.round(n*(p.choices.length-1)):n;if(p.centre){const sk=Math.log(.5)/Math.log((p.centre-p.min)/(p.max-p.min));return p.min+(p.max-p.min)*Math.pow(n,1/sk)}return p.min+(p.max-p.min)*n}
 function setN(id,n){const p=PR[id];n=Math.max(0,Math.min(1,n));if(p.type==="choice")n=Math.round(n*(p.choices.length-1))/(p.choices.length-1);if(p.type==="bool")n=n>.5?1:0;
  p.n=n;if(!BE)p.v=prevV(p,n);else if(p.type!=="float")p.v=p.type==="choice"?Math.round(n*(p.choices.length-1)):n;send({t:"set",id,n});refresh(id)}
 function gesture(id,fn){send({t:"begin",id});fn();send({t:"end",id})}
 function refresh(id){for(const u of ups)u(id)}
 function hint(id){const p=PR[id];if(!p)return;HINT.t=p.name.toUpperCase()+" · "+(p.type==="choice"?p.choices[Math.round(p.v)]:p.type==="bool"?(p.v>.5?"on":"off"):fmt(id,p.v))+" — "+(HELP[id]||"")}
-function prevV(p,n){if(p.type!=="float")return p.type==="choice"?Math.round(n*(p.choices.length-1)):n;if(p.centre){const sk=Math.log(.5)/Math.log((p.centre-p.min)/(p.max-p.min));return p.min+(p.max-p.min)*Math.pow(n,1/sk)}return p.min+(p.max-p.min)*n}
+function uiSave(){send({t:"uistate",s:JSON.stringify({pcat:PCAT})})}
 
 function build(init){
  for(const p of init.params)PR[p.id]=p;
  if(init.version)$("#ver").textContent="v"+init.version;
- for(const el of $$("[data-k]")){const id=el.dataset.k,p=PR[id];if(!p)continue;const k=$(".k",el),ptr=$("i",el),val=$("em",el);
-  const c=id.endsWith("B")?"var(--acc2)":"var(--acc)";
-  const draw=()=>{const n=p.n;k.style.background=`conic-gradient(from 225deg,${c} ${n*75}%,#2c342f 0 75%,transparent 0)`;ptr.style.transform=`rotate(${-135+n*270}deg)`;if(val)val.textContent=fmt(id,p.v)};
+ if(init.uis){try{const u=JSON.parse(init.uis);if(typeof u.pcat==="string")PCAT=u.pcat}catch(e){}}
+ for(const el of $$("[data-k]")){const id=el.dataset.k,p=PR[id];if(!p)continue;const spr=$("b",el),val=$("em",el);
+  const draw=()=>{const f=Math.round(p.n*127);spr.style.backgroundPosition=`${(f%16)/15*100}% ${Math.floor(f/16)/7*100}%`;if(val)val.textContent=fmt(id,p.v)};
   ups.push(i=>{if(i===id)draw()});draw();
   let y0=0,n0=0,drag=false;
   el.addEventListener("pointerdown",e=>{drag=true;y0=e.clientY;n0=p.n;el.setPointerCapture(e.pointerId);send({t:"begin",id});hint(id)});
@@ -180,7 +174,7 @@ function build(init){
   const up=()=>{if(drag){drag=false;send({t:"end",id})}};el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up);
   el.addEventListener("dblclick",()=>{gesture(id,()=>setN(id,p.def));hint(id)});el.addEventListener("pointerenter",()=>hint(id))}
  for(const el of $$("[data-s]")){const id=el.dataset.s,p=PR[id];if(!p)continue;
-  el.innerHTML=p.choices.map((c,i)=>`<button data-i="${i}">${c.toUpperCase()}</button>`).join("");
+  el.innerHTML=p.choices.map((c,i)=>`<button class="p" data-i="${i}">${c.toUpperCase()}</button>`).join("");
   const draw=()=>{$$("button",el).forEach((b,i)=>b.classList.toggle("on",i===Math.round(p.v)))};ups.push(i=>{if(i===id)draw()});draw();
   el.addEventListener("click",e=>{const b=e.target.closest("button");if(b){gesture(id,()=>setN(id,+b.dataset.i/(p.choices.length-1)));hint(id)}});el.addEventListener("pointerenter",()=>hint(id))}
  for(const el of $$("[data-t]")){const id=el.dataset.t,p=PR[id];if(!p)continue;
@@ -193,7 +187,33 @@ function build(init){
   const up=()=>{if(drag){drag=false;send({t:"end",id})}};el.addEventListener("pointerup",up);el.addEventListener("pointercancel",up);
   el.addEventListener("dblclick",()=>gesture(id,()=>setN(id,p.def)));el.addEventListener("pointerenter",()=>hint(id))}
  drawOverlay();ups.push(i=>{if(i==="rangeLo"||i==="rangeHi")drawOverlay()});
+
+ // preset
+ setPresets(init.presets||window.DEMO_PRESETS||[],typeof init.preset==="number"?init.preset:-1);
+ $("#psel").onchange=()=>loadPreset(+$("#psel").value);
+ $("#pcat").onchange=()=>{PCAT=$("#pcat").value;uiSave();setPresets(PRESETS,CURP)};
+ $("#pprev").onclick=()=>stepPreset(-1);$("#pnext").onclick=()=>stepPreset(1);
+ $("#pcat").onpointerenter=()=>HINT.t="Preset category = what you feed the sidechain: DRUMS (a bare drum group), FULL MIX (the whole track), BREAK (breaks and empty parts).";
+ $("#psel").onpointerenter=()=>HINT.t="Presets: 30 factory ones sorted by use, then the ones you saved. Half of the sound is your mix, so try each one on your own sidechain.";
+ $("#psave").onclick=()=>{const i=$("#pname");i.style.display=i.style.display==="none"?"inline-block":"none";if(i.style.display!=="none")i.focus()};
+ $("#pname").addEventListener("keydown",e=>{e.stopPropagation();if(e.key==="Enter"&&e.target.value.trim()){send({t:"savePreset",name:e.target.value.trim()});HINT.t=BE?"Preset saved in your user presets.":"Saving works inside the plugin (this is the preview).";e.target.value="";e.target.style.display="none"}});
+ // SEED
+ const act=(id,msg,text,local)=>{const b=$(id);b.onclick=()=>{send(msg);if(!BE&&local)local();HINT.t=text};b.onpointerenter=()=>HINT.t=text};
+ const GENES=[];for(const s of"AB")for(let i=1;i<=6;i++)GENES.push("gene"+s+i);
+ act("#bSeed",{t:"seed"},"SEED — grows two new materials: it mutates what is inside them (partials, FM, vibrato, how the screech rises...). RANGE, SPACE, HUNGER and effects stay where they are.",()=>{for(const g of GENES)setN(g,Math.random());setN("matA",Math.floor(Math.random()*5)/4);setN("matB",Math.floor(Math.random()*5)/4)});
+ act("#bMut",{t:"mutate"},"MUTATE — a small step away from the current materials.",()=>{for(const g of GENES)setN(g,PR[g].n+(Math.random()-.5)*.3)});
+ act("#bKeep",{t:"rate",like:true},"KEEP — I like this one. The next SEEDs look near the materials you kept.");
+ act("#bTrash",{t:"rate",like:false},"TRASH — not this one. SEED stays away from it and gives you another right now.");
+ act("#bOrig",{t:"original"},"ORIGINAL — back to the five stock materials, without changing which ones are selected.",()=>{for(const g of GENES)setN(g,.5)});
 }
+function setPresets(list,cur){PRESETS=list;CURP=cur;const pc=$("#pcat"),cats=[...new Set(list.map(p=>p.c))];
+ if(PCAT&&!cats.includes(PCAT))PCAT="";
+ pc.innerHTML='<option value="">ALL</option>'+cats.map(c=>`<option value="${c}">${c} (${list.filter(p=>p.c===c).length})</option>`).join("");pc.value=PCAT;
+ const s=$("#psel");let h='<option value="-1">- no preset -</option>';
+ for(const c of cats){if(PCAT&&c!==PCAT)continue;h+=`<optgroup label="${c}">`+list.map((p,i)=>p.c===c?`<option value="${i}">${p.n}</option>`:"").join("")+"</optgroup>"}
+ s.innerHTML=h;s.value=String(CURP);if(s.value!==String(CURP))s.value="-1"}
+function loadPreset(i){if(i<0||i>=PRESETS.length)return;CURP=i;$("#psel").value=String(i);send({t:"preset",i});HINT.t="Preset: "+PRESETS[i].n+" ("+PRESETS[i].c+")"}
+function stepPreset(d){const ix=PRESETS.map((p,i)=>i).filter(i=>!PCAT||PRESETS[i].c===PCAT);if(!ix.length)return;let k=ix.indexOf(CURP);k=k<0?(d>0?0:ix.length-1):(k+d+ix.length)%ix.length;loadPreset(ix[k])}
 
 // ---- la mappa: il mix scorre in grigio, la muffa ci cresce sopra a colori nei buchi ----
 const map=$("#map"),mx=map.getContext("2d"),ovl=$("#ovl"),ox=ovl.getContext("2d");
@@ -201,9 +221,10 @@ const W=map.width,H=map.height,RH=H/NB,STEP=3;
 mx.fillStyle="#070908";mx.fillRect(0,0,W,H);
 let rs=12345;const rnd=()=>{rs^=rs<<13;rs^=rs>>>17;rs^=rs<<5;return((rs>>>0)%10000)/10000};
 function inRange(b){const f=bandHz(b),lo=PR.rangeLo?PR.rangeLo.v:150,hi=PR.rangeHi?PR.rangeHi.v:6000;return f>=lo*.92&&f<=hi*1.08}
+const isFrozen=()=>!!(PR.freeze&&PR.freeze.v>.5);
 function drawColumn(){
  mx.drawImage(map,-STEP,0);
- const x=W-STEP,frozen=PR.freeze&&PR.freeze.v>.5;
+ const x=W-STEP,frozen=isFrozen();
  for(let b=0;b<NB;b++){const y=H-(b+1)*RH,ir=inRange(b);
   const g=Math.round(14+Math.pow(lv[b],1.6)*170);
   mx.fillStyle=`rgb(${g},${g+2},${g})`;mx.fillRect(x,y,STEP,RH+.5);
@@ -217,42 +238,65 @@ function drawColumn(){
   if(a>.02){mx.fillStyle=`rgba(255,255,255,${Math.min(1,a*1.4)})`;mx.fillRect(x,y+RH*.2,STEP,RH*.6)}
  }
 }
-function drawOverlay(){ox.clearRect(0,0,W,H);ox.font="9px Helvetica";ox.textBaseline="middle";
+function drawOverlay(){ox.clearRect(0,0,W,H);ox.font="9px Menlo,monospace";ox.textBaseline="middle";
  const yOf=f=>H-(Math.log(f/60)/Math.log(250)*(NB-1)+.5)*RH;
  for(const f of[100,200,500,1000,2000,5000,10000]){const y=yOf(f);ox.fillStyle="rgba(255,255,255,.07)";ox.fillRect(0,y,W,1);ox.fillStyle="rgba(207,216,209,.45)";ox.fillText(f>=1000?(f/1000)+"k":f,6,y-7)}
  if(PR.rangeLo){for(const f of[PR.rangeLo.v,PR.rangeHi.v]){const y=Math.max(1,Math.min(H-1,yOf(f)));ox.fillStyle="rgba(185,242,74,.55)";for(let x=0;x<W;x+=10)ox.fillRect(x,y,5,1)}}}
 
-// HUNGER: la colonia al centro della manopola
-const hc=$("#hcv"),hx=hc.getContext("2d");const cells=[];for(let i=0;i<150;i++)cells.push({a:Math.random()*6.283,r:Math.sqrt(Math.random()),s:1+Math.random()*3.2,p:Math.random()*6.283});
-function drawHunger(t){const h=PR.hunger?PR.hunger.n:.5,frozen=PR.freeze&&PR.freeze.v>.5;hx.clearRect(0,0,252,252);
- const n=Math.round(14+h*136);
- for(let i=0;i<n;i++){const c=cells[i],rr=c.r*(40+h*72)*(.55+.45*space),x=126+Math.cos(c.a+t*.00012*(i%2?1:-1))*rr,y=126+Math.sin(c.a+t*.00012*(i%2?1:-1))*rr;
-  const al=(.18+.5*Math.abs(Math.sin(t*.0012+c.p)))*(.35+.65*space);
-  hx.fillStyle=frozen?`rgba(143,216,255,${al})`:(i%3?`rgba(185,242,74,${al})`:`rgba(63,224,176,${al})`);
-  hx.beginPath();hx.arc(x,y,c.s*(1+h),0,6.283);hx.fill()}}
+// ---- l'artwork animato: il contorno della muffa che esce dalla mappa e mangia i pannelli ----
+// Avanza piano quando trova spazio (e con HUNGER), si ritira di scatto quando entra la cassa.
+const cr=$("#creep"),cx=cr.getContext("2d"),CW=cr.width,CH=cr.height,CS=1180/CW;
+const cimg=cx.createImageData(CW,CH),DIST=new Float32Array(CW*CH),NZ=new Float32Array(CW*CH),NZ2=new Float32Array(CW*CH);
+(function(){ // rumore liscio a piu ottave, calcolato una volta
+ const G=64,lat=[];let s=99;const r=()=>{s=(s*16807)%2147483647;return s/2147483647};
+ for(let o=0;o<2;o++){const l=new Float32Array(G*G);for(let i=0;i<G*G;i++)l[i]=r();lat.push(l)}
+ const sm=t=>t*t*(3-2*t);
+ const val=(l,x,y)=>{const xi=Math.floor(x),yi=Math.floor(y),fx=sm(x-xi),fy=sm(y-yi),a=l[(yi&63)*G+(xi&63)],b=l[(yi&63)*G+((xi+1)&63)],c=l[((yi+1)&63)*G+(xi&63)],d=l[((yi+1)&63)*G+((xi+1)&63)];return a+(b-a)*fx+(c-a)*fy+(a-b-c+d)*fx*fy};
+ for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){const i=y*CW+x;NZ[i]=.55*val(lat[0],x/26,y/26)+.3*val(lat[0],x/9+7,y/9+3)+.15*val(lat[0],x/3.5,y/3.5);NZ2[i]=val(lat[1],x/14,y/14)}
+})();
+function creepGeometry(){const m=$("#mapwrap"),a=$("#app").getBoundingClientRect(),r=m.getBoundingClientRect();
+ const x0=(r.left-a.left)/SCALE/CS,y0=(r.top-a.top)/SCALE/CS,x1=(r.right-a.left)/SCALE/CS,y1=(r.bottom-a.top)/SCALE/CS;
+ for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){const dx=Math.max(x0-x,0,x-x1),dy=Math.max(y0-y,0,y-y1);DIST[y*CW+x]=(dx===0&&dy===0)?-1:Math.sqrt(dx*dx+dy*dy)*CS}}
+let reach=0,lastT=0;
+function drawCreep(t){const dt=Math.min(.1,(t-lastT)/1000||0);lastT=t;
+ const h=PR.hunger?PR.hunger.n:.5,frozen=isFrozen();
+ const target=(.06+.8*h)*Math.min(1,space*1.25);
+ if(!frozen)reach+=(target>reach?Math.min(1,dt*.55):Math.min(1,dt*9))*(target-reach);   // cresce piano, scappa di scatto
+ const R=reach*330,d=cimg.data,ph=t*.00035,w=9;
+ const cr0=frozen?143:185,cg0=frozen?216:242,cb0=frozen?255:74;
+ for(let i=0;i<CW*CH;i++){const ds=DIST[i];let a=0,k=0;
+  if(ds>=0){const wob=.5+.5*Math.sin(ph+NZ2[i]*9);const e=R*(.35+1.1*NZ[i])*(.85+.15*wob)-ds;
+   if(e>0){if(e<w){a=1-Math.abs(2*e/w-1);a=a*a*.7+.08}else{a=.035+.05*NZ2[i];k=1}}}
+  const j=i*4;d[j]=k?63:cr0;d[j+1]=k?224:cg0;d[j+2]=k?176:cb0;d[j+3]=a*255}
+ cx.putImageData(cimg,0,0)}
 
 function onTick(d){
  if(d.p)for(const id in d.p){const p=PR[id];if(!p)continue;p.n=d.p[id][0];p.v=d.p[id][1];refresh(id)}
+ if(d.presets)setPresets(d.presets,CURP);
+ if(typeof d.preset==="number"&&d.preset!==CURP){CURP=d.preset;$("#psel").value=String(CURP);if($("#psel").value!==String(CURP))$("#psel").value="-1"}
  if(d.lv){lv=d.lv;col=d.col;mem=d.mem;act=d.act}
  scLevel=d.sc||0;space=d.space===undefined?1:d.space;voices=d.voices||0;
  const on=scLevel>.0005;$("#scled").style.background=on?"var(--acc)":"#2a322d";$("#sctx").textContent=on?"ON":"NO SIGNAL";
  $("#nosc").textContent=on?"":"NO SIDECHAIN SIGNAL — ALL THE SPACE IS FREE";
  $("#sptx").textContent=Math.round(space*100)+"%";$("#vctx").textContent=voices;$("#nttx").textContent=d.notes||0;if(d.bpm)$("#bptx").textContent=Math.round(d.bpm*10)/10;
+ if(d.likes!==undefined)$("#taste").textContent=(d.likes||d.dislikes)?"KEPT "+d.likes+" · TRASHED "+d.dislikes:"";
  drawColumn();
 }
 let SCALE=1;
-function fit(){SCALE=Math.min(innerWidth/1180,innerHeight/760);$("#app").style.transform=`scale(${SCALE})`}
+function fit(){SCALE=Math.min(innerWidth/1180,innerHeight/760);$("#app").style.transform=`scale(${SCALE})`;creepGeometry()}
 addEventListener("resize",fit);fit();
 addEventListener("contextmenu",e=>e.preventDefault());
-(function loop(t){drawHunger(t||0);requestAnimationFrame(loop)})();
+(function loop(t){drawCreep(t||0);requestAnimationFrame(loop)})();
 
 if(BE){BE.addEventListener("init",build);BE.addEventListener("tick",onTick);send({t:"ready"})}
 else{ // anteprima fuori dal plugin: parametri finti e un loop simulato
  const M=["Metal","Organic","Glass","Screech","Howl"];
  const F=(id,name,min,max,def,centre)=>({id,name,min,max,type:"float",centre,def:0,n:0,v:def}),C=(id,name,choices,def)=>({id,name,min:0,max:choices.length-1,type:"choice",choices,def:def/(choices.length-1),n:def/(choices.length-1),v:def}),B=(id,name,def)=>({id,name,min:0,max:1,type:"bool",def:def?1:0,n:def?1:0,v:def?1:0});
- const ps=[F("hunger","HUNGER",0,1,.5),F("growth","Growth",50,2000,90,250),F("retreat","Retreat",1,200,12,20),C("space","Space",["ABS","REL"],1),B("freeze","Freeze",false),F("memory","Memory",0,1,.35),C("form","Form",["SWARM","VOICES"],1),C("rate","Rate",["1/4","1/8","1/8T","1/16","1/16T","1/32"],3),F("rangeLo","Range Low",60,4000,150,400),F("rangeHi","Range High",400,15000,6000,3000),C("matA","Material A",M,4),C("matB","Material B",M,1),F("blend","Blend",0,1,.5),F("decayA","A Decay",0,1,.5),F("brightA","A Bright",0,1,.5),F("dirtA","A Dirt",0,1,.3),F("decayB","B Decay",0,1,.5),F("brightB","B Bright",0,1,.5),F("dirtB","B Dirt",0,1,.3),F("spread","Spread",0,1,.6),F("spore","Spore",0,1,.25),F("sporeSize","Spore Size",0,1,.55),F("echo","Echo",0,1,.15),C("echoTime","Echo Time",["1/16","1/8","1/8D","1/4"],1),F("echoFb","Echo Feedback",0,.9,.45),F("corrode","Corrode",0,1,0),B("corrodeLink","Corrode follows Hunger",false),F("output","Output",-24,6,0)];
+ const ps=[F("hunger","HUNGER",0,1,.5),F("growth","Growth",50,2000,90,250),F("retreat","Retreat",1,200,12,20),C("space","Space",["ABS","REL"],1),B("freeze","Freeze",false),F("memory","Memory",0,1,.35),C("form","Form",["SWARM","VOICES"],1),C("rate","Rate",["1/4","1/8","1/8T","1/16","1/16T","1/32"],3),F("rangeLo","Range Low",60,4000,150,400),F("rangeHi","Range High",400,15000,6000,3000),C("matA","Material A",M,4),C("matB","Material B",M,1),F("blend","Blend",0,1,.5),F("decayA","A Decay",0,1,.5),F("brightA","A Bright",0,1,.5),F("dirtA","A Dirt",0,1,.3),F("decayB","B Decay",0,1,.5),F("brightB","B Bright",0,1,.5),F("dirtB","B Dirt",0,1,.3),F("spread","Spread",0,1,.6),F("spore","Spore",0,1,.25),F("sporeSize","Spore Size",0,1,.55),F("echo","Echo",0,1,.15),C("echoTime","Echo Time",["1/16","1/8","1/8D","1/4"],1),F("echoFb","Echo Feedback",0,.9,.45),F("corrode","Corrode",0,1,0),B("corrodeLink","Corrode follows Hunger",false),F("output","Output",-24,6,0),C("colony","Colony",["ONE BRAIN","PER NOTE"],0)];
+ for(const s of"AB")for(let i=1;i<=6;i++)ps.push(F("gene"+s+i,s+" Gene "+i,0,1,.5));
  for(const p of ps)if(p.type==="float"){let lo=0,hi=1;for(let i=0;i<40;i++){const m=(lo+hi)/2;if(prevV(p,m)<p.v)lo=m;else hi=m}p.n=p.def=(lo+hi)/2}
- build({params:ps,version:"0.1.0 preview"});
+ window.DEMO_PRESETS=[{n:"Between The Hits",c:"DRUMS"},{n:"Rust Choir",c:"DRUMS"},{n:"Thin Air",c:"FULL MIX"},{n:"Tail Eater",c:"FULL MIX"},{n:"Cathedral Rot",c:"BREAK"},{n:"Slow Bloom",c:"BREAK"}];
+ build({params:ps,version:"0.2.0 preview",preset:0});
  let t=0;const c=new Array(NB).fill(0);
  setInterval(()=>{t+=1/30;const beat=t*150/60,ph=beat%1,bar=Math.floor(beat/4)%8,brk=bar>=6;const L=[],A=new Array(NB).fill(0),Mm=[];
   for(let b=0;b<NB;b++){const f=bandHz(b);let x=0;
@@ -262,7 +306,7 @@ else{ // anteprima fuori dal plugin: parametri finti e un loop simulato
    const free=x<.25+.2*PR.hunger.n;if(!(PR.freeze.v>.5))c[b]=free?Math.min(1,c[b]+1/30/(PR.growth.v/1000)):Math.max(0,c[b]-1/30/(PR.retreat.v/1000+.01));
    Mm.push(PR.memory.n*(.5+.5*Math.sin(b*1.7))*.6);
    if(c[b]>.5&&inRange(b)&&Math.random()<.05+.1*PR.hunger.n)A[b]=.5+Math.random()*.5}
-  onTick({lv:L,col:c.slice(),mem:Mm,act:A,sc:.5,space:c.reduce((a,b)=>a+b,0)/NB,voices:A.filter(x=>x>0).length,notes:5,bpm:150})},33);
+  onTick({lv:L,col:c.slice(),mem:Mm,act:A,sc:.5,space:c.reduce((a,b)=>a+b,0)/NB,voices:A.filter(x=>x>0).length,notes:5,bpm:150,likes:3,dislikes:1})},33);
 }
 </script>
 </body>
