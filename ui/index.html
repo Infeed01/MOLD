@@ -325,7 +325,7 @@ else{ // anteprima fuori dal plugin: parametri finti e un loop simulato
  for(const s of"AB")for(let i=1;i<=6;i++)ps.push(F("gene"+s+i,s+" Gene "+i,0,1,.5));
  for(const p of ps)if(p.type==="float"){let lo=0,hi=1;for(let i=0;i<40;i++){const m=(lo+hi)/2;if(prevV(p,m)<p.v)lo=m;else hi=m}p.n=p.def=(lo+hi)/2}
  window.DEMO_PRESETS=[{n:"Between The Hits",c:"DRUMS"},{n:"Rust Choir",c:"DRUMS"},{n:"Thin Air",c:"FULL MIX"},{n:"Tail Eater",c:"FULL MIX"},{n:"Cathedral Rot",c:"BREAK"},{n:"Slow Bloom",c:"BREAK"}];
- build({params:ps,version:"0.2.0 preview",preset:0});
+ build({params:ps,version:"0.2.1 preview",preset:0});
  // la mappa dell'anteprima viene dal motore vero: tools/render_cli con MOLD_DUMP scrive tools/preview/map-data.js
  // (loop di prova a 150 BPM, HOWL + ORGANIC, REL, HUNGER 60%). Le manopole qui non la cambiano.
  const sc=document.createElement("script");sc.src="../tools/preview/map-data.js";

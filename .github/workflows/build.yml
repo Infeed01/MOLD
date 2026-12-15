@@ -8,6 +8,11 @@ on:
 permissions:
   contents: write
 
+# una build alla volta: quella nuova annulla quella vecchia, cosi nel ramo bin resta sempre l'ultima
+concurrency:
+  group: build-mac
+  cancel-in-progress: true
+
 jobs:
   mac:
     runs-on: macos-15-intel
