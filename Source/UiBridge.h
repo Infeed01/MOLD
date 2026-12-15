@@ -46,6 +46,7 @@ public:
             list.add (juce::var (p));
             lastSent[i] = r.getValue();
         }
+        lastCol.fill (1.0f);
         o->setProperty ("params", list);
         o->setProperty ("uis", proc.getUiState());
         o->setProperty ("version", JucePlugin_VersionString);
@@ -86,8 +87,11 @@ public:
         auto q = [] (float x) { return std::round (juce::jlimit (0.0f, 1.0f, x) * 1000.0f) / 1000.0f; };
         for (int b = 0; b < mold::kBands; ++b)
         {
-            lv.add (q (proc.uiLevel[(size_t) b].load())); col.add (q (proc.uiCol[(size_t) b].load()));
-            mem.add (q (proc.uiMem[(size_t) b].load())); act.add (q (proc.uiAct[(size_t) b].load()));
+            // si legge e si azzera: il processore ci accumula il picco (mix, note) e il minimo (muffa) fino alla prossima lettura
+            const float l = proc.uiLevel[(size_t) b].exchange (0.0f), c = proc.uiCol[(size_t) b].exchange (2.0f), a = proc.uiAct[(size_t) b].exchange (0.0f);
+            if (c <= 1.5f) { lastLv[(size_t) b] = l; lastCol[(size_t) b] = c; lastAct[(size_t) b] = a; }   // se l'audio e fermo resta l'ultima immagine
+            lv.add (q (lastLv[(size_t) b])); col.add (q (lastCol[(size_t) b]));
+            mem.add (q (proc.uiMem[(size_t) b].load())); act.add (q (lastAct[(size_t) b]));
         }
         o->setProperty ("lv", lv); o->setProperty ("col", col); o->setProperty ("mem", mem); o->setProperty ("act", act);
         return juce::var (o);
@@ -133,6 +137,7 @@ private:
     }
 
     int lastPresetVersion = 0;
+    std::array<float, mold::kBands> lastLv {}, lastCol {}, lastAct {};
     MoldProcessor& proc;
     std::vector<juce::RangedAudioParameter*> params;
     std::vector<float> lastSent;

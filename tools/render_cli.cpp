@@ -114,6 +114,11 @@ int main (int argc, char** argv)
     // accordi: Fm9, Fm9, Dbmaj9, Eb9, uno ogni 2 battute
     static const int chords[4][5] = { { 53, 56, 60, 63, 67 }, { 53, 56, 60, 63, 67 }, { 49, 53, 56, 60, 63 }, { 51, 55, 58, 61, 65 } };
     const int block = 256; int cur = -1; double peak = 0; int maxVoices = 0;
+    const char* dumpPath = std::getenv ("MOLD_DUMP");
+    std::string dump = "window.MOLD_PREVIEW={fps:30,bands:" + std::to_string (mold::kBands) + ",frames:[";
+    float hLv[mold::kBands], hCol[mold::kBands], hAct[mold::kBands]; int nextFrame = 0, frames = 0;
+    auto resetHold = [&] { for (int b = 0; b < mold::kBands; ++b) { hLv[b] = 0; hCol[b] = 2; hAct[b] = 0; } };
+    resetHold();
     for (int pos = 0; pos < n; pos += block)
     {
         const int m = std::min (block, n - pos);
@@ -123,6 +128,17 @@ int main (int argc, char** argv)
         eng.setTransport (true, beat, bpm);
         eng.render (L.data() + pos, R.data() + pos, loop.data() + pos, loop.data() + pos, m);
         maxVoices = std::max (maxVoices, eng.activeVoices());
+        if (dumpPath != nullptr)
+        {
+            for (int b = 0; b < mold::kBands; ++b) { hLv[b] = std::max (hLv[b], eng.bandLevel (b)); hCol[b] = std::min (hCol[b], eng.bandCol (b)); hAct[b] = std::max (hAct[b], eng.bandAct (b)); }
+            if (pos + m >= nextFrame)
+            {
+                auto row = [&] (const float* x) { std::string s = "["; for (int b = 0; b < mold::kBands; ++b) { char t2[16]; std::snprintf (t2, sizeof (t2), "%s%.2f", b ? "," : "", x[b]); s += t2; } return s + "]"; };
+                float mm[mold::kBands]; for (int b = 0; b < mold::kBands; ++b) mm[b] = eng.bandMem (b);
+                dump += (frames++ ? "," : "") + std::string ("[") + row (hLv) + "," + row (hCol) + "," + row (hAct) + "," + row (mm) + "]";
+                resetHold(); nextFrame += sr / 30;
+            }
+        }
         if (trace && pos > 4 * sr && pos < 4 * sr + (int) (0.8 * sr) && (pos / block) % 4 == 0)
         {
             std::printf ("%6.3f ", pos / (double) sr - 4.0);
@@ -141,6 +157,7 @@ int main (int argc, char** argv)
     std::printf ("%-22s picco %5.1f dB | sulla cassa %6.1f dB | tra le casse %6.1f dB | pieno %6.1f dB | break %6.1f dB | voci max %d\n",
                  name.c_str(), db (peak), db (onKick), db (gap), db (full), db (brk), maxVoices);
 
+    if (dumpPath != nullptr) { dump += "]};\n"; if (FILE* f = std::fopen (dumpPath, "wb")) { std::fwrite (dump.data(), 1, dump.size(), f); std::fclose (f); } std::printf ("mappa: %d fotogrammi in %s\n", frames, dumpPath); }
     std::vector<float> ml ((size_t) n), mr ((size_t) n);
     for (int i = 0; i < n; ++i) { ml[(size_t) i] = 0.7f * (loop[(size_t) i] + L[(size_t) i]); mr[(size_t) i] = 0.7f * (loop[(size_t) i] + R[(size_t) i]); }
     writeWav (dir + "/" + name + " - MOLD solo.wav", L, R, sr);

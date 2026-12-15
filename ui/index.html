@@ -19,6 +19,8 @@ body{font-family:"Avenir Next","Helvetica Neue","Segoe UI",Arial,sans-serif;colo
 #scled{display:inline-block;width:8px;height:8px;border-radius:50%;background:#2a322d;margin-right:5px;vertical-align:-1px}
 #mapwrap{position:relative;flex:none;margin:10px 16px 0;height:322px;border:1px solid var(--acc);border-radius:10px;overflow:hidden;background:#070908}
 #map,#ovl{position:absolute;left:0;top:0;width:100%;height:100%}
+#map{image-rendering:auto}
+#axis{position:absolute;left:40px;bottom:8px;font:700 9px ui-monospace,Menlo,monospace;letter-spacing:.1em;color:var(--dim)}
 #legend{position:absolute;right:12px;top:9px;display:flex;gap:12px;font:700 9px ui-monospace,Menlo,monospace;letter-spacing:.1em;color:var(--lbl)}
 #legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 #nosc{position:absolute;left:40px;top:9px;font:700 9px ui-monospace,Menlo,monospace;letter-spacing:.1em;color:var(--warn)}
@@ -60,9 +62,10 @@ select,input{font-size:10px;font-weight:700;color:var(--txt);background:#1d2026;
   <div id="stat"><span><i id="scled"></i>SIDECHAIN <b id="sctx">-</b></span><span>SPACE <b id="sptx">100%</b></span><span>NOTES <b id="nttx">0</b></span><span>VOICES <b id="vctx">0</b></span><span><b id="bptx">120</b> BPM</span></div>
  </div>
 
- <div id="mapwrap"><canvas id="map" width="1146" height="322"></canvas><canvas id="ovl" width="1146" height="322"></canvas>
+ <div id="mapwrap"><canvas id="map" width="573" height="161"></canvas><canvas id="ovl" width="1146" height="322"></canvas>
   <div id="nosc"></div>
-  <div id="legend"><span><i style="background:#8a908c"></i>MIX</span><span><i style="background:var(--acc)"></i>MOLD</span><span><i style="background:#fff"></i>NOTES</span><span><i style="background:var(--mem)"></i>MEMORY</span><span><i style="background:var(--ice)"></i>FROZEN</span></div>
+  <div id="axis">&#9664; TIME &nbsp;·&nbsp; LOW NOTES AT THE BOTTOM, HIGH AT THE TOP</div>
+  <div id="legend"><span><i style="background:#4a504c"></i>YOUR MIX</span><span><i style="background:var(--acc)"></i>MOLD (FREE SPACE)</span><span><i style="background:#e6ffb0"></i>PLAYING</span><span id="lgMem" style="display:none"><i style="background:var(--mem)"></i>MEMORY</span><span id="lgIce" style="display:none"><i style="background:var(--ice)"></i>FROZEN</span></div>
  </div>
 
  <div class="rw">
@@ -122,6 +125,10 @@ select,input{font-size:10px;font-weight:700;color:var(--txt);background:#1d2026;
 const BE=(window.__JUCE__&&window.__JUCE__.backend)||null;
 const send=o=>{if(BE)BE.emitEvent("ui",o)};
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+// colori della muffa: accento, secondo accento, punte chiare
+const PAL={acc:[185,242,74],acc2:[63,224,176],tip:[215,255,120]};
+const rgba=(c,a)=>`rgba(${c[0]},${c[1]},${c[2]},${a})`;
+{const st=document.documentElement.style;st.setProperty("--acc",rgba(PAL.acc,1));st.setProperty("--acc2",rgba(PAL.acc2,1));document.getElementById("inlogo").style.filter=`drop-shadow(0 1px 1px #000) drop-shadow(0 0 6px ${rgba(PAL.acc,.25)})`}
 const PR={},ups=[];const NB=30;
 let lv=new Array(NB).fill(0),col=new Array(NB).fill(1),mem=new Array(NB).fill(0),act=new Array(NB).fill(0),scLevel=0,space=1,voices=0;
 let PRESETS=[],CURP=-1,PCAT="";
@@ -215,33 +222,55 @@ function setPresets(list,cur){PRESETS=list;CURP=cur;const pc=$("#pcat"),cats=[..
 function loadPreset(i){if(i<0||i>=PRESETS.length)return;CURP=i;$("#psel").value=String(i);send({t:"preset",i});HINT.t="Preset: "+PRESETS[i].n+" ("+PRESETS[i].c+")"}
 function stepPreset(d){const ix=PRESETS.map((p,i)=>i).filter(i=>!PCAT||PRESETS[i].c===PCAT);if(!ix.length)return;let k=ix.indexOf(CURP);k=k<0?(d>0?0:ix.length-1):(k+d+ix.length)%ix.length;loadPreset(ix[k])}
 
-// ---- la mappa: il mix scorre in grigio, la muffa ci cresce sopra a colori nei buchi ----
+// ---- la mappa: il tuo mix in grigio, la muffa a macchie piene nei buchi; dove suona si accende ----
+// Il tempo scorre da destra a sinistra, le note basse sono in basso. Si disegna a meta risoluzione e il browser
+// la ingrandisce sfumando: cosi le macchie hanno i bordi morbidi e non ci sono puntini.
 const map=$("#map"),mx=map.getContext("2d"),ovl=$("#ovl"),ox=ovl.getContext("2d");
-const W=map.width,H=map.height,RH=H/NB,STEP=3;
-mx.fillStyle="#070908";mx.fillRect(0,0,W,H);
-let rs=12345;const rnd=()=>{rs^=rs<<13;rs^=rs>>>17;rs^=rs<<5;return((rs>>>0)%10000)/10000};
+const MW=map.width,MH=map.height,W=ovl.width,H=ovl.height;
+const COLS=MW;                                   // un fotogramma (1/30 s) per colonna: circa 19 secondi visibili
+const HL=new Float32Array(COLS*NB),HC=new Float32Array(COLS*NB),HA=new Float32Array(COLS*NB),HM=new Float32Array(COLS*NB),HF=new Uint8Array(COLS);
+HC.fill(0);let head=0;
+const img=mx.createImageData(MW,MH),PX=img.data;
+const BY=new Float32Array(MH);                   // per ogni riga: in che banda cade (frazionario)
+for(let y=0;y<MH;y++)BY[y]=Math.max(0,Math.min(NB-1.001,(MH-1-y)/(MH-1)*(NB-1)));
+const sstep=(a,b,x)=>{x=(x-a)/(b-a);x=x<0?0:x>1?1:x;return x*x*(3-2*x)};
 function inRange(b){const f=bandHz(b),lo=PR.rangeLo?PR.rangeLo.v:150,hi=PR.rangeHi?PR.rangeHi.v:6000;return f>=lo*.92&&f<=hi*1.08}
 const isFrozen=()=>!!(PR.freeze&&PR.freeze.v>.5);
-function drawColumn(){
- mx.drawImage(map,-STEP,0);
- const x=W-STEP,frozen=isFrozen();
- for(let b=0;b<NB;b++){const y=H-(b+1)*RH,ir=inRange(b);
-  const g=Math.round(14+Math.pow(lv[b],1.6)*170);
-  mx.fillStyle=`rgb(${g},${g+2},${g})`;mx.fillRect(x,y,STEP,RH+.5);
-  if(!ir){mx.fillStyle="rgba(7,9,8,.55)";mx.fillRect(x,y,STEP,RH+.5);continue}
-  if(mem[b]>.03){mx.fillStyle=`rgba(138,92,240,${Math.min(.5,mem[b]*.5)})`;mx.fillRect(x,y,STEP,RH+.5)}
-  const c=col[b];
-  if(c>.02){mx.fillStyle=frozen?`rgba(143,216,255,${c*.34})`:`rgba(185,242,74,${c*.3})`;mx.fillRect(x,y,STEP,RH+.5);
-   const n=1+Math.round(c*2);                              // grana: puntini irregolari, come una colonia che cresce
-   for(let k=0;k<n;k++)if(rnd()<c*.7){mx.fillStyle=frozen?"rgba(200,236,255,.5)":(rnd()<.5?"rgba(63,224,176,.55)":"rgba(215,255,120,.5)");mx.fillRect(x+rnd()*STEP,y+rnd()*RH,1.4,1.4)}}
-  const a=act[b];
-  if(a>.02){mx.fillStyle=`rgba(255,255,255,${Math.min(1,a*1.4)})`;mx.fillRect(x,y+RH*.2,STEP,RH*.6)}
- }
+function pushColumn(){
+ head=(head+1)%COLS;const o=head*NB;
+ for(let b=0;b<NB;b++){HL[o+b]=lv[b];HC[o+b]=col[b];HA[o+b]=act[b];HM[o+b]=mem[b]}
+ HF[head]=isFrozen()?1:0;
+}
+function drawMap(){
+ const memOn=PR.memory&&PR.memory.n>.02;
+ const RNG=new Float32Array(NB);for(let b=0;b<NB;b++)RNG[b]=inRange(b)?1:0;
+ const A=PAL.acc,T=PAL.tip,BODY=[A[0]*.46,A[1]*.5,A[2]*.42];
+ for(let x=0;x<MW;x++){
+  const c=(head-(MW-1-x)+COLS*4)%COLS,o=c*NB,fr=HF[c];
+  const a0=fr?[70,120,150]:BODY,a1=fr?[143,216,255]:A,a2=fr?[220,242,255]:T;
+  for(let y=0;y<MH;y++){
+   const by=BY[y],b0=by|0,f=by-b0,i0=o+b0,i1=i0+1;
+   const m=HL[i0]+(HL[i1]-HL[i0])*f,cc=HC[i0]+(HC[i1]-HC[i0])*f,ac=HA[i0]+(HA[i1]-HA[i0])*f,rg=RNG[b0]+(RNG[b0+1]-RNG[b0])*f;
+   // sfondo, poi il mix come sagoma grigia piatta (due toni: presente / forte)
+   let r=7,g=9,bl=8;
+   const ms=sstep(.38,.55,m),mh=sstep(.72,.85,m);
+   r+=ms*(66+mh*34);g+=ms*(71+mh*36);bl+=ms*(68+mh*34);
+   if(memOn){const me=(HM[i0]+(HM[i1]-HM[i0])*f)*(1-ms)*.5;r+=me*60;g+=me*30;bl+=me*120}
+   // la muffa: macchia piena, bordo chiaro, si accende dove suona
+   const e=sstep(.42,.56,cc)*sstep(.3,.7,rg);
+   if(e>0){const rim=1-sstep(.56,.78,cc),pl=sstep(.12,.55,ac);
+    let cr=a0[0]+(a1[0]-a0[0])*rim,cg=a0[1]+(a1[1]-a0[1])*rim,cb=a0[2]+(a1[2]-a0[2])*rim;
+    cr+=(a2[0]-cr)*pl;cg+=(a2[1]-cg)*pl;cb+=(a2[2]-cb)*pl;
+    r+=(cr-r)*e;g+=(cg-g)*e;bl+=(cb-bl)*e}
+   if(rg<.5){const k=.45+.55*rg*2;r*=k;g*=k;bl*=k}       // fuori da RANGE: piu scuro
+   const j=(y*MW+x)*4;PX[j]=r;PX[j+1]=g;PX[j+2]=bl;PX[j+3]=255}}
+ mx.putImageData(img,0,0);
+ $("#lgMem").style.display=memOn?"":"none";$("#lgIce").style.display=isFrozen()?"":"none";
 }
 function drawOverlay(){ox.clearRect(0,0,W,H);ox.font="9px Menlo,monospace";ox.textBaseline="middle";
- const yOf=f=>H-(Math.log(f/60)/Math.log(250)*(NB-1)+.5)*RH;
- for(const f of[100,200,500,1000,2000,5000,10000]){const y=yOf(f);ox.fillStyle="rgba(255,255,255,.07)";ox.fillRect(0,y,W,1);ox.fillStyle="rgba(207,216,209,.45)";ox.fillText(f>=1000?(f/1000)+"k":f,6,y-7)}
- if(PR.rangeLo){for(const f of[PR.rangeLo.v,PR.rangeHi.v]){const y=Math.max(1,Math.min(H-1,yOf(f)));ox.fillStyle="rgba(185,242,74,.55)";for(let x=0;x<W;x+=10)ox.fillRect(x,y,5,1)}}}
+ const yOf=f=>H-(Math.log(f/60)/Math.log(250)*(NB-1))/(NB-1)*H;
+ for(const f of[100,200,500,1000,2000,5000,10000]){const y=yOf(f);ox.fillStyle="rgba(255,255,255,.06)";ox.fillRect(0,y,W,1);ox.fillStyle="rgba(207,216,209,.45)";ox.fillText(f>=1000?(f/1000)+"k":f,6,y-7)}
+ if(PR.rangeLo){for(const f of[PR.rangeLo.v,PR.rangeHi.v]){const y=Math.max(1,Math.min(H-1,yOf(f)));ox.fillStyle=rgba(PAL.acc,.55);for(let x=0;x<W;x+=10)ox.fillRect(x,y,5,1)}}}
 
 // ---- l'artwork animato: il contorno della muffa che esce dalla mappa e mangia i pannelli ----
 // Avanza piano quando trova spazio (e con HUNGER), si ritira di scatto quando entra la cassa.
@@ -263,11 +292,11 @@ function drawCreep(t){const dt=Math.min(.1,(t-lastT)/1000||0);lastT=t;
  const target=(.06+.8*h)*Math.min(1,space*1.25);
  if(!frozen)reach+=(target>reach?Math.min(1,dt*.55):Math.min(1,dt*9))*(target-reach);   // cresce piano, scappa di scatto
  const R=reach*330,d=cimg.data,ph=t*.00035,w=9;
- const cr0=frozen?143:185,cg0=frozen?216:242,cb0=frozen?255:74;
+ const cr0=frozen?143:PAL.tip[0],cg0=frozen?216:PAL.tip[1],cb0=frozen?255:PAL.tip[2];
  for(let i=0;i<CW*CH;i++){const ds=DIST[i];let a=0,k=0;
   if(ds>=0){const wob=.5+.5*Math.sin(ph+NZ2[i]*9);const e=R*(.35+1.1*NZ[i])*(.85+.15*wob)-ds;
    if(e>0){if(e<w){a=1-Math.abs(2*e/w-1);a=a*a*.7+.08}else{a=.035+.05*NZ2[i];k=1}}}
-  const j=i*4;d[j]=k?63:cr0;d[j+1]=k?224:cg0;d[j+2]=k?176:cb0;d[j+3]=a*255}
+  const j=i*4;d[j]=k?PAL.acc[0]:cr0;d[j+1]=k?PAL.acc[1]:cg0;d[j+2]=k?PAL.acc[2]:cb0;d[j+3]=a*255}
  cx.putImageData(cimg,0,0)}
 
 function onTick(d){
@@ -280,7 +309,7 @@ function onTick(d){
  $("#nosc").textContent=on?"":"NO SIDECHAIN SIGNAL — ALL THE SPACE IS FREE";
  $("#sptx").textContent=Math.round(space*100)+"%";$("#vctx").textContent=voices;$("#nttx").textContent=d.notes||0;if(d.bpm)$("#bptx").textContent=Math.round(d.bpm*10)/10;
  if(d.likes!==undefined)$("#taste").textContent=(d.likes||d.dislikes)?"KEPT "+d.likes+" · TRASHED "+d.dislikes:"";
- drawColumn();
+ pushColumn();drawMap();
 }
 let SCALE=1;
 function fit(){SCALE=Math.min(innerWidth/1180,innerHeight/760);$("#app").style.transform=`scale(${SCALE})`;creepGeometry()}
@@ -297,16 +326,13 @@ else{ // anteprima fuori dal plugin: parametri finti e un loop simulato
  for(const p of ps)if(p.type==="float"){let lo=0,hi=1;for(let i=0;i<40;i++){const m=(lo+hi)/2;if(prevV(p,m)<p.v)lo=m;else hi=m}p.n=p.def=(lo+hi)/2}
  window.DEMO_PRESETS=[{n:"Between The Hits",c:"DRUMS"},{n:"Rust Choir",c:"DRUMS"},{n:"Thin Air",c:"FULL MIX"},{n:"Tail Eater",c:"FULL MIX"},{n:"Cathedral Rot",c:"BREAK"},{n:"Slow Bloom",c:"BREAK"}];
  build({params:ps,version:"0.2.0 preview",preset:0});
- let t=0;const c=new Array(NB).fill(0);
- setInterval(()=>{t+=1/30;const beat=t*150/60,ph=beat%1,bar=Math.floor(beat/4)%8,brk=bar>=6;const L=[],A=new Array(NB).fill(0),Mm=[];
-  for(let b=0;b<NB;b++){const f=bandHz(b);let x=0;
-   if(!brk){x=Math.max(x,Math.exp(-ph/.22)*Math.max(0,1-Math.log2(f/60)/5.5)*.95+ (ph<.13?.75:0));if(Math.abs(ph-.5)<.2&&f<300)x=Math.max(x,.6*Math.exp(-Math.abs(ph-.5)/.1))}
-   if(ph>.5&&ph<.6&&f>5000)x=Math.max(x,.7);
-   L.push(Math.min(1,x+Math.random()*.04));
-   const free=x<.25+.2*PR.hunger.n;if(!(PR.freeze.v>.5))c[b]=free?Math.min(1,c[b]+1/30/(PR.growth.v/1000)):Math.max(0,c[b]-1/30/(PR.retreat.v/1000+.01));
-   Mm.push(PR.memory.n*(.5+.5*Math.sin(b*1.7))*.6);
-   if(c[b]>.5&&inRange(b)&&Math.random()<.05+.1*PR.hunger.n)A[b]=.5+Math.random()*.5}
-  onTick({lv:L,col:c.slice(),mem:Mm,act:A,sc:.5,space:c.reduce((a,b)=>a+b,0)/NB,voices:A.filter(x=>x>0).length,notes:5,bpm:150,likes:3,dislikes:1})},33);
+ // la mappa dell'anteprima viene dal motore vero: tools/render_cli con MOLD_DUMP scrive tools/preview/map-data.js
+ // (loop di prova a 150 BPM, HOWL + ORGANIC, REL, HUNGER 60%). Le manopole qui non la cambiano.
+ const sc=document.createElement("script");sc.src="../tools/preview/map-data.js";
+ sc.onload=()=>{const D=window.MOLD_PREVIEW;let k=0;setInterval(()=>{const F=D.frames[k];k=(k+1)%D.frames.length;
+  let sp=0,n=0;for(let b=0;b<NB;b++)if(inRange(b)){sp+=Math.min(1,F[1][b]);n++}
+  onTick({lv:F[0],col:F[1],mem:F[3],act:F[2],sc:.5,space:n?sp/n:1,voices:F[2].filter(x=>x>.1).length,notes:5,bpm:150,likes:3,dislikes:1})},1000/D.fps)};
+ document.head.appendChild(sc);
 }
 </script>
 </body>

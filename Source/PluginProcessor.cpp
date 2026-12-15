@@ -68,7 +68,7 @@ MoldProcessor::MoldProcessor()
         params[(size_t) i] = apvts.getParameter (pid::names[i]);
         jassert (raws[(size_t) i] != nullptr && params[(size_t) i] != nullptr);
     }
-    for (auto& a : uiCol) a.store (1.0f);
+    for (auto& a : uiCol) a.store (2.0f);   // 2 = nessun blocco audio dall'ultima lettura
     loadFactoryPresets();
     scanUserPresets();
     loadTaste();
@@ -157,10 +157,14 @@ void MoldProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     for (int b = 0; b < mold::kBands; ++b)
     {
-        uiLevel[(size_t) b].store (engine.bandLevel (b), std::memory_order_relaxed);
-        uiCol[(size_t) b].store (engine.bandCol (b), std::memory_order_relaxed);
+        // tra due letture dell'interfaccia (30 al secondo) si tiene il picco del mix e il minimo della muffa:
+        // cosi una cassa corta si vede sempre come un buco, anche se cade tra due letture
+        auto keepMax = [] (std::atomic<float>& a, float x) { float o = a.load (std::memory_order_relaxed); while (x > o && ! a.compare_exchange_weak (o, x, std::memory_order_relaxed)) {} };
+        auto keepMin = [] (std::atomic<float>& a, float x) { float o = a.load (std::memory_order_relaxed); while (x < o && ! a.compare_exchange_weak (o, x, std::memory_order_relaxed)) {} };
+        keepMax (uiLevel[(size_t) b], engine.bandLevel (b));
+        keepMin (uiCol[(size_t) b], engine.bandCol (b));
+        keepMax (uiAct[(size_t) b], engine.bandAct (b));
         uiMem[(size_t) b].store (engine.bandMem (b), std::memory_order_relaxed);
-        uiAct[(size_t) b].store (engine.bandAct (b), std::memory_order_relaxed);
     }
     uiSpace.store (engine.spaceOpen(), std::memory_order_relaxed);
     voiceCount.store (engine.activeVoices(), std::memory_order_relaxed);
