@@ -15,7 +15,8 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-15-intel
+    # macchina Apple Silicon: la Intel (macos-15-intel) non veniva assegnata da GitHub; la build resta Universal
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
