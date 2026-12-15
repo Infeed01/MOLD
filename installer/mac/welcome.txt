@@ -1,0 +1,5 @@
+MOLD by INFEED
+
+This installs MOLD as VST3 and Audio Unit in /Library/Audio/Plug-Ins. You do not need to move any file by hand, and installing a new version replaces the old one.
+
+Close your DAW before continuing.

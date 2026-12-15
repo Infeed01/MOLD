@@ -1,0 +1,159 @@
+// Test automatici del motore di MOLD (senza JUCE). Esce con 0 se passano tutti.
+#include "../Source/MoldEngine.h"
+#include <cstdio>
+
+static int fails = 0;
+static void check (bool ok, const char* what, double value = 0.0)
+{
+    std::printf ("%s  %-58s %9.2f\n", ok ? "ok  " : "FAIL", what, value);
+    if (! ok) ++fails;
+}
+static double db (double x) { return 20.0 * std::log10 (x + 1.0e-12); }
+
+struct Run { std::vector<float> l, r; bool finite = true; double peak = 0; };
+
+// sc: 0 = nessun sidechain, 1 = rumore continuo forte, 2 = rumore a colpi (120 ms ogni 400 ms), 3 = silenzio poi rumore dopo 2 s
+static Run run (mold::Params p, double seconds, int sc, double sr = 48000.0, int block = 256, const std::vector<int>& chord = { 53, 56, 60, 63, 67 })
+{
+    mold::Engine e; e.prepare (sr); e.setParams (p);
+    const int n = (int) (seconds * sr);
+    Run out; out.l.assign ((size_t) n, 0.0f); out.r.assign ((size_t) n, 0.0f);
+    std::vector<float> s ((size_t) n, 0.0f);
+    mold::Rng rng;
+    for (int i = 0; i < n; ++i)
+    {
+        const double t = i / sr;
+        float g = 0.0f;
+        if (sc == 1) g = 0.5f;
+        else if (sc == 2) g = std::fmod (t, 0.4) < 0.12 ? 0.5f : 0.0f;
+        else if (sc == 3) g = t > 2.0 ? 0.5f : 0.0f;
+        s[(size_t) i] = rng.bi() * g;
+    }
+    for (int k : chord) e.noteOn (k, 0.8);
+    for (int pos = 0; pos < n; pos += block)
+    {
+        const int m = std::min (block, n - pos);
+        e.setTransport (true, pos / sr * 150.0 / 60.0, 150.0);
+        e.render (out.l.data() + pos, out.r.data() + pos, sc == 0 ? nullptr : s.data() + pos, sc == 0 ? nullptr : s.data() + pos, m);
+    }
+    for (int i = 0; i < n; ++i)
+    {
+        if (! std::isfinite (out.l[(size_t) i]) || ! std::isfinite (out.r[(size_t) i])) out.finite = false;
+        out.peak = std::max (out.peak, (double) std::max (std::fabs (out.l[(size_t) i]), std::fabs (out.r[(size_t) i])));
+    }
+    return out;
+}
+static double rms (const Run& r, double t0, double t1, double sr = 48000.0)
+{
+    const size_t a = (size_t) (t0 * sr), b = std::min (r.l.size(), (size_t) (t1 * sr));
+    double s = 0; for (size_t i = a; i < b; ++i) s += 0.5 * ((double) r.l[i] * r.l[i] + (double) r.r[i] * r.r[i]);
+    return std::sqrt (s / std::max<size_t> (1, b - a));
+}
+
+int main()
+{
+    static const char* names[5] = { "METAL", "ORGANIC", "GLASS", "SCREECH", "HOWL" };
+    char buf[128];
+
+    // 1. senza note non suona
+    { mold::Params p; auto r = run (p, 1.0, 0, 48000.0, 256, {}); check (r.peak < 1.0e-6, "senza note: silenzio", db (r.peak)); }
+
+    // 2. ogni materiale, in tutte e due le forme, suona senza sidechain e resta sotto il limite
+    for (int form = 0; form < 2; ++form)
+        for (int m = 0; m < 5; ++m)
+        {
+            mold::Params p; p.mat[0] = p.mat[1] = m; p.form = form; p.spore = 0.0; p.echo = 0.0;
+            auto r = run (p, 4.0, 0);
+            const double lv = db (rms (r, 0.5, 4.0));
+            std::snprintf (buf, sizeof (buf), "%s %s: suona (dB RMS)", form == 0 ? "SWARM" : "VOICES", names[m]);
+            check (r.finite && lv > -40.0 && lv < -8.0 && r.peak <= 1.21, buf, lv);
+            double dc = 0; for (float x : r.l) dc += x; dc /= (double) r.l.size();
+            std::snprintf (buf, sizeof (buf), "%s %s: niente continua", form == 0 ? "SWARM" : "VOICES", names[m]);
+            check (std::fabs (dc) < 0.003, buf, dc * 1000.0);
+        }
+
+    // 3. mix pieno (ABS): la muffa tace
+    for (int m = 0; m < 5; ++m)
+    {
+        mold::Params p; p.mat[0] = p.mat[1] = m; p.space = mold::Abs; p.spore = 0.3; p.echo = 0.3;
+        auto r = run (p, 3.0, 1);
+        std::snprintf (buf, sizeof (buf), "%s: mix pieno in ABS, tace (dB)", names[m]);
+        check (db (rms (r, 1.0, 3.0)) < -70.0, buf, db (rms (r, 1.0, 3.0)));
+    }
+
+    // 4. mix a colpi: suona nei buchi e si scansa dai colpi (anche le code degli effetti)
+    for (int space = 0; space < 2; ++space)
+    {
+        mold::Params p; p.mat[0] = mold::Howl; p.mat[1] = mold::Metal; p.space = space; p.growth = 0.05; p.hunger = 0.6; p.spore = 0.4; p.echo = 0.3;
+        auto r = run (p, 8.0, 2);
+        double on = 0, off = 0; int c = 0;
+        for (double t = 2.0; t < 7.5; t += 0.4) { on += rms (r, t + 0.03, t + 0.12); off += rms (r, t + 0.25, t + 0.39); ++c; }
+        std::snprintf (buf, sizeof (buf), "%s: nei buchi piu forte che sui colpi (dB di differenza)", space == 0 ? "ABS" : "REL");
+        check (db (off / c) - db (on / c) > 12.0, buf, db (off / c) - db (on / c));
+        std::snprintf (buf, sizeof (buf), "%s: nei buchi si sente (dB)", space == 0 ? "ABS" : "REL");
+        check (db (off / c) > -45.0, buf, db (off / c));
+    }
+
+    // 5. FREEZE: la mappa congelata resta anche quando il mix si riempie
+    {
+        mold::Params p; p.space = mold::Abs; p.freeze = true; p.spore = 0; p.echo = 0;
+        auto r = run (p, 5.0, 3);
+        check (db (rms (r, 3.0, 5.0)) > -40.0, "FREEZE: continua a suonare sul mix pieno (dB)", db (rms (r, 3.0, 5.0)));
+        p.freeze = false;
+        auto r2 = run (p, 5.0, 3);
+        check (db (rms (r2, 3.0, 5.0)) < -70.0, "senza FREEZE: sul mix pieno tace (dB)", db (rms (r2, 3.0, 5.0)));
+    }
+
+    // 6. HUNGER: piu fame, piu suono sul mix a colpi
+    {
+        mold::Params p; p.growth = 0.05; p.spore = 0; p.echo = 0;
+        p.hunger = 0.15; const double lo = db (rms (run (p, 8.0, 2), 2.0, 8.0));
+        p.hunger = 0.9;  const double hi = db (rms (run (p, 8.0, 2), 2.0, 8.0));
+        check (hi > lo + 3.0, "HUNGER alto suona di piu (dB di differenza)", hi - lo);
+    }
+
+    // 7. intonazione: una nota sola (La 220 Hz), si misura il periodo con l'autocorrelazione
+    for (int m : { (int) mold::Organic, (int) mold::Glass, (int) mold::Howl, (int) mold::Metal })
+    {
+        mold::Params p; p.mat[0] = p.mat[1] = m; p.rangeLo = 200.0; p.rangeHi = 245.0; p.spore = 0; p.echo = 0; p.spread = 0; p.hunger = 1.0; p.rate = 1;
+        p.dirt[0] = p.dirt[1] = 0.1;
+        auto r = run (p, 4.0, 0, 48000.0, 256, { 57 });
+        const int N = 16384, off = 48000;
+        double best = -1; int bestLag = 0;
+        for (int lag = 150; lag <= 300; ++lag)
+        {
+            double s = 0; for (int i = 0; i < N; ++i) s += (double) r.l[(size_t) (off + i)] * r.l[(size_t) (off + i + lag)];
+            if (s > best) { best = s; bestLag = lag; }
+        }
+        const double hz = 48000.0 / bestLag;
+        std::snprintf (buf, sizeof (buf), "%s: intonato su 220 Hz (Hz misurati)", names[m]);
+        check (std::fabs (hz - 220.0) < 5.0, buf, hz);
+    }
+
+    // 8. altre frequenze di campionamento e blocchi piccoli
+    for (double sr : { 44100.0, 88200.0, 96000.0 })
+    {
+        mold::Params p; p.mat[0] = mold::Howl; p.mat[1] = mold::Screech; p.corrode = 0.6;
+        auto r = run (p, 3.0, 2, sr, 64);
+        std::snprintf (buf, sizeof (buf), "%.0f Hz: suona, niente NaN (dB)", sr);
+        check (r.finite && r.peak <= 1.21 && db (rms (r, 0.5, 3.0, sr)) > -50.0, buf, db (rms (r, 0.5, 3.0, sr)));
+    }
+    {
+        mold::Params p; p.mat[0] = mold::Metal; p.mat[1] = mold::Organic;
+        auto a = run (p, 3.0, 2, 48000.0, 64), b = run (p, 3.0, 2, 48000.0, 1000);
+        double diff = 0; for (size_t i = 0; i < a.l.size(); ++i) diff = std::max (diff, (double) std::fabs (a.l[i] - b.l[i]));
+        check (diff < 1.0e-6, "stesso audio con blocchi da 64 e da 1000 campioni", diff);
+    }
+
+    // 9. valori estremi dei controlli
+    {
+        mold::Params p; p.hunger = 1; p.growth = 0.05; p.retreat = 0.001; p.memory = 1; p.blend = 1; p.corrode = 1; p.corrodeLink = true; p.spore = 1; p.sporeSize = 1; p.echo = 1; p.echoFb = 0.9;
+        p.decay[0] = p.decay[1] = 1; p.bright[0] = p.bright[1] = 1; p.dirt[0] = p.dirt[1] = 1; p.rate = 5; p.rangeLo = 60; p.rangeHi = 15000; p.outGain = 2.0;
+        bool ok = true; double pk = 0;
+        for (int a = 0; a < 5; ++a) { p.mat[0] = a; p.mat[1] = 4 - a; for (int form = 0; form < 2; ++form) { p.form = form; auto r = run (p, 3.0, 2); ok = ok && r.finite && r.peak <= 1.21; pk = std::max (pk, r.peak); } }
+        check (ok, "tutto al massimo: niente NaN, uscita protetta (picco)", pk);
+    }
+
+    std::printf ("\n%s (%d falliti)\n", fails == 0 ? "TUTTI I TEST PASSATI" : "TEST FALLITI", fails);
+    return fails == 0 ? 0 : 1;
+}

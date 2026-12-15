@@ -1,0 +1,108 @@
+name: Build macOS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test del motore
+        run: |
+          mkdir -p dist
+          clang++ -std=c++17 -O2 -o /tmp/et tests/engine_test.cpp
+          set +e
+          /tmp/et > dist/test-motore.txt 2>&1; A=$?
+          cat dist/test-motore.txt
+          echo "MOTORE=$A" | tee dist/test-summary.txt
+          if [ "$A" != "0" ]; then touch dist/TESTS_FAILED.txt; fi
+
+      - name: "Configura (Universal, Apple Silicon + Intel)"
+        run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Compila
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Firma ad-hoc e impacchetta
+        run: |
+          set -e
+          ART="build/Mold_artefacts/Release"
+          cp -R "$ART/VST3/MOLD.vst3" dist/
+          cp -R "$ART/AU/MOLD.component" dist/
+          codesign --force --deep --sign - "dist/MOLD.vst3"
+          codesign --force --deep --sign - "dist/MOLD.component"
+          cd dist && ditto -c -k --sequesterRsrc --keepParent "MOLD.vst3" "MOLD-VST3.zip" && ditto -c -k --sequesterRsrc --keepParent "MOLD.component" "MOLD-AU.zip"
+
+      - name: Installer Mac (.pkg)
+        run: |
+          set -e
+          VER=$(sed -n 's/.*project(MOLD VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          P=/tmp/pkg; rm -rf "$P"; mkdir -p "$P/vst3root" "$P/auroot" "$P/scripts" "$P/res"
+          cp -R dist/MOLD.vst3 "$P/vst3root/"; cp -R dist/MOLD.component "$P/auroot/"
+          cp installer/mac/postinstall "$P/scripts/"; chmod +x "$P/scripts/postinstall"
+          cp installer/mac/welcome.txt "$P/res/"
+          export COPYFILE_DISABLE=1
+          xattr -cr "$P"
+          for k in vst3 au; do
+            pkgbuild --analyze --root "$P/${k}root" "$P/$k.plist" >/dev/null
+            plutil -replace 0.BundleIsRelocatable -bool NO "$P/$k.plist"   # installa sempre in Plug-Ins, anche se c'e una copia altrove
+          done
+          pkgbuild --root "$P/vst3root" --component-plist "$P/vst3.plist" --identifier com.infeed.mold.vst3 --version "$VER" --install-location /Library/Audio/Plug-Ins/VST3 --scripts "$P/scripts" "$P/vst3.pkg"
+          pkgbuild --root "$P/auroot" --component-plist "$P/au.plist" --identifier com.infeed.mold.au --version "$VER" --install-location /Library/Audio/Plug-Ins/Components --scripts "$P/scripts" "$P/au.pkg"
+          productbuild --distribution installer/mac/distribution.xml --resources "$P/res" --package-path "$P" "dist/MOLD-$VER-Mac-Installer.pkg"
+          ls -la dist/*.pkg
+
+      - name: Controllo Audio Unit (auval)
+        run: |
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R "dist/MOLD.component" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          sleep 2
+          set +e
+          auval -v aumu IfMo Infd > dist/auval.txt 2>&1; A=$?
+          tail -8 dist/auval.txt
+          echo "AUVAL=$A" >> dist/test-summary.txt
+          if [ "$A" != "0" ]; then touch dist/TESTS_FAILED.txt; fi
+
+      - name: Controllo con pluginval (VST3 e AU, strictness 5)
+        run: |
+          curl -fsL -o /tmp/pv.zip https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_macOS.zip \
+            || curl -fsL -o /tmp/pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+          unzip -q /tmp/pv.zip -d /tmp/pv
+          PV="/tmp/pv/pluginval.app/Contents/MacOS/pluginval"
+          mkdir -p ~/Library/Audio/Plug-Ins/VST3 && cp -R dist/MOLD.vst3 ~/Library/Audio/Plug-Ins/VST3/
+          set +e
+          $PV --strictness-level 5 --skip-gui-tests --validate ~/Library/Audio/Plug-Ins/VST3/MOLD.vst3 > dist/pluginval-vst3.txt 2>&1; A=$?
+          $PV --strictness-level 5 --skip-gui-tests --validate ~/Library/Audio/Plug-Ins/Components/MOLD.component > dist/pluginval-au.txt 2>&1; C=$?
+          echo "VST3=$A AU=$C" | tee dist/pluginval-summary.txt
+          tail -5 dist/pluginval-*.txt
+          if [ "$A" != "0" ] || [ "$C" != "0" ]; then echo "pluginval FALLITO"; touch dist/TESTS_FAILED.txt; fi
+
+      - name: Pubblica i binari sul ramo "bin"
+        run: |
+          set -e
+          git config user.name "build-bot"
+          git config user.email "build-bot@users.noreply.github.com"
+          SHA=$(git rev-parse --short HEAD)
+          mkdir -p /tmp/bin && cp dist/*.zip dist/*.txt dist/*.pkg /tmp/bin/ 2>/dev/null || true
+          git checkout --orphan bin
+          git rm -rf . > /dev/null
+          rm -rf build dist
+          cp /tmp/bin/* .
+          echo "build $SHA" > BUILD.txt
+          git add -A
+          git commit -m "Build $SHA"
+          git push -f origin bin
+
+      - name: Esito dei test (dopo aver pubblicato i report)
+        run: |
+          cat /tmp/bin/test-summary.txt /tmp/bin/pluginval-summary.txt 2>/dev/null || true
+          ls /tmp/bin/*.pkg || { echo "Installer Mac mancante"; exit 1; }
+          if [ -f /tmp/bin/TESTS_FAILED.txt ]; then echo "Alcuni test sono falliti: vedi i report nel ramo bin"; exit 1; fi

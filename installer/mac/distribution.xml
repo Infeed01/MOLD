@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>MOLD by INFEED</title>
+    <welcome file="welcome.txt" mime-type="text/plain"/>
+    <options customize="allow" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_localSystem="true"/>
+    <choices-outline>
+        <line choice="vst3"/>
+        <line choice="au"/>
+    </choices-outline>
+    <choice id="vst3" title="MOLD VST3" description="Installs MOLD.vst3 in /Library/Audio/Plug-Ins/VST3">
+        <pkg-ref id="com.infeed.mold.vst3"/>
+    </choice>
+    <choice id="au" title="MOLD Audio Unit" description="Installs MOLD.component in /Library/Audio/Plug-Ins/Components (Logic, GarageBand, Ableton)">
+        <pkg-ref id="com.infeed.mold.au"/>
+    </choice>
+    <pkg-ref id="com.infeed.mold.vst3">vst3.pkg</pkg-ref>
+    <pkg-ref id="com.infeed.mold.au">au.pkg</pkg-ref>
+</installer-gui-script>

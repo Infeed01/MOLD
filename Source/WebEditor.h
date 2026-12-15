@@ -1,0 +1,26 @@
+#pragma once
+#include <juce_gui_extra/juce_gui_extra.h>
+#include "PluginProcessor.h"
+#include "UiBridge.h"
+
+// Interfaccia grafica di MOLD: pagina HTML (cartella ui/) dentro un WebView, come gli altri plugin INFEED.
+class WebEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit WebEditor (MoldProcessor&);
+    ~WebEditor() override;
+    void resized() override { web.setBounds (getLocalBounds()); }
+    void paint (juce::Graphics& g) override { g.fillAll (juce::Colour (0xff0b0d0c)); }
+
+    static constexpr int baseW = 1180, baseH = 760;
+
+private:
+    void timerCallback() override;
+    std::optional<juce::WebBrowserComponent::Resource> getResource (const juce::String& url);
+
+    UiBridge bridge;
+    bool ready = false;
+    juce::WebBrowserComponent web;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WebEditor)
+};
