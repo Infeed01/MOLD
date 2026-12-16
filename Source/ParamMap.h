@@ -22,7 +22,7 @@ static const char* const names[count] =
 // valori predefiniti (veri, non normalizzati): growth e retreat in ms, output in dB, le scelte per indice
 static const float defaults[count] =
 {
-    0.5f, 90.0f, 12.0f, 1.0f, 0.0f, 0.0f, 1.0f, 3.0f, 150.0f, 6000.0f,
+    0.5f, 90.0f, 12.0f, 1.0f, 0.0f, 0.7f, 1.0f, 3.0f, 150.0f, 6000.0f,   // MEMORY parte da 0.7: piu musicale, per il caos si abbassa
     4.0f, 1.0f, 0.5f, 0.5f, 0.5f, 0.3f, 0.5f, 0.5f, 0.3f, 0.6f,
     0.25f, 0.55f, 0.15f, 1.0f, 0.45f, 0.0f, 0.0f, 0.0f,
     0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f
