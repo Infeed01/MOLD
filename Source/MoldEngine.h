@@ -108,7 +108,7 @@ public:
         std::memset (mem, 0, sizeof (mem));
         std::memset (stepMem, 0, sizeof (stepMem));
         for (auto& a : act) a = 0.0f;
-        ctlCount = 0; beat = 0.0; lastStep = -1; haveTyp = false; scSilence = 1.0e9;
+        ctlCount = 0; beat = 0.0; lastStep = -1;
         for (auto& l : lastNote) l = -1.0;
         swarmAcc = 0.0; gateEcho = gateSpore = 1.0; spaceAvg = 1.0;
 
@@ -189,7 +189,7 @@ private:
     struct Band
     {
         double fc = 1000, b0 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0, atk = 0, rel = 0;
-        double env = 0, lv = -120, mask = -120, typ = -60, free = 1, col = 1;
+        double env = 0, lv = -120, mask = -120, held = -120, ceil = -120, flo = -120, free = 1, col = 1;
     };
 
     struct Voice
@@ -254,24 +254,38 @@ private:
             if (b < kBands - 2) m = std::max (m, bands[(size_t) b + 2].lv - 18.0);
             bands[(size_t) b].mask = m;
         }
-        // il livello tipico si impara solo mentre il mix suona; dopo un silenzio lungo si riparte da capo
-        if (peak < -70.0) scSilence += dtc; else { if (scSilence > 4.0) haveTyp = false; scSilence = 0.0; }
-        const bool learn = peak > -70.0;
-        if (learn && ! haveTyp) { for (auto& B : bands) B.typ = B.mask; haveTyp = true; }
-        const double typC = 1.0 - std::exp (-dtc / 1.5);
+        // ogni banda ricorda il suo "tetto" (sale subito, scende in ~2.5 s) e il suo "pavimento" (scende in ~0.25 s, risale in ~3 s):
+        // lo spazio libero si misura dentro l'escursione della banda, non a un livello fisso. Cosi conta poco quanto e forte il sidechain.
+        // "held" sale subito e scende in ~30 ms: i buchi di pochi millisecondi (il rumore, le code granulose) non contano come spazio
+        const double ceilKeep = std::exp (-dtc / 2.5), floFall = 1.0 - std::exp (-dtc / 0.25), floRise = 1.0 - std::exp (-dtc / 3.0);
+        const double heldKeep = std::exp (-dtc / 0.03);
+        double peakRef = -120.0;
+        for (auto& B : bands)
+        {
+            B.held = B.mask > B.held ? B.mask : B.mask + (B.held - B.mask) * heldKeep;
+            if (B.held > B.ceil) B.ceil = B.held; else B.ceil = B.held + (B.ceil - B.held) * ceilKeep;
+            if (B.flo < -100.0 && B.held > -70.0) B.flo = B.held - 6.0;        // primo segnale dopo il silenzio
+            B.flo += (B.held < B.flo ? floFall : floRise) * (B.held - B.flo);
+            peakRef = std::max (peakRef, B.ceil);
+        }
 
         // 2-3. spazio libero e colonizzazione
-        const double thrAbs = -58.0 + 30.0 * p.hunger;
-        const double margin = 8.0 - 10.0 * p.hunger;
+        // ABS: silenzio vero, cioe molto sotto il punto piu forte del sidechain (a meta HUNGER 36 dB sotto, al massimo 18)
+        const double thrAbs = peakRef - (54.0 - 36.0 * p.hunger);
+        // REL: libera quando la banda e nella parte bassa della sua escursione (a meta HUNGER la meta bassa)
+        const double thrX = 0.25 + 0.55 * p.hunger;
         const double up = dtc / std::max (0.005, p.growth), down = dtc / std::max (0.0005, p.retreat);
         double sum = 0; int cnt = 0;
         for (int b = 0; b < kBands; ++b)
         {
             auto& B = bands[(size_t) b];
-            if (learn) B.typ += typC * (B.mask - B.typ);
-            double fr = std::max (0.0, std::min (1.0, (thrAbs - B.mask) / 6.0 + 0.5));
-            if (p.space == Rel && haveTyp)
-                fr = std::max (fr, std::max (0.0, std::min (1.0, (B.typ - margin - B.mask) / 4.0 + 0.5)));
+            double fr = std::max (0.0, std::min (1.0, (-66.0 - B.mask) / 6.0 + 0.5));             // silenzio assoluto: sempre libero
+            fr = std::max (fr, std::max (0.0, std::min (1.0, (thrAbs - B.mask) / 6.0 + 0.5)));
+            if (p.space == Rel)
+            {
+                const double x = 1.0 - (B.ceil - B.held) / std::max (12.0, B.ceil - B.flo);      // 1 = in cima, 0 = sul pavimento (escursione minima 12 dB: un rumore fermo resta occupato)
+                fr = std::max (fr, std::max (0.0, std::min (1.0, (thrX - x) / 0.12 + 0.5)));
+            }
             B.free = fr;
             if (! p.freeze)
             {
@@ -749,7 +763,7 @@ private:
 
     //==========================================================================
     double sr = 48000.0, dtc = kCtl / 48000.0, bpm = 120.0, beat = 0.0;
-    bool playing = false, sustain = false, haveTyp = false;
+    bool playing = false, sustain = false;
     Params p;
     std::array<Band, kBands> bands;
     std::array<Voice, kMaxVoices> voices;
@@ -759,7 +773,7 @@ private:
     int notes[kMaxNotes] = {}; bool held[kMaxNotes] = {}; int numNotes = 0;
     double velocity = 0.8, lastNote[kMaxNotes] = {};
     int ctlCount = 0; long lastStep = -1;
-    double swarmAcc = 0.0, gateEcho = 1.0, gateSpore = 1.0, spaceAvg = 1.0, scSilence = 1.0e9;
+    double swarmAcc = 0.0, gateEcho = 1.0, gateSpore = 1.0, spaceAvg = 1.0;
     Rng rng;
 
     std::vector<float> ap[4], fdn[4], echoL, echoR;

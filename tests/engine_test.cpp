@@ -12,7 +12,9 @@ static double db (double x) { return 20.0 * std::log10 (x + 1.0e-12); }
 
 struct Run { std::vector<float> l, r; bool finite = true; double peak = 0; };
 
-// sc: 0 = nessun sidechain, 1 = rumore continuo forte, 2 = rumore a colpi (120 ms ogni 400 ms), 3 = silenzio poi rumore dopo 2 s
+// sc: 0 = nessun sidechain, 1 = rumore continuo forte, 2 = rumore a colpi (120 ms ogni 400 ms), 3 = silenzio poi rumore dopo 2 s,
+//     4 = cassa hardtechno distorta a 170 BPM con coda lunga, 5 = mix pieno a 170 BPM (cassa, rumble, accordo che pompa), 6 = rumore fermo
+static double scGain = 1.0;
 static Run run (mold::Params p, double seconds, int sc, double sr = 48000.0, int block = 256, const std::vector<int>& chord = { 53, 56, 60, 63, 67 })
 {
     mold::Engine e; e.prepare (sr); e.setParams (p);
@@ -28,6 +30,24 @@ static Run run (mold::Params p, double seconds, int sc, double sr = 48000.0, int
         else if (sc == 2) g = std::fmod (t, 0.4) < 0.12 ? 0.5f : 0.0f;
         else if (sc == 3) g = t > 2.0 ? 0.5f : 0.0f;
         s[(size_t) i] = rng.bi() * g;
+        if (sc == 6) s[(size_t) i] = rng.bi() * 0.4f;
+        if (sc == 4 || sc == 5)
+        {
+            const double beat = 60.0 / 170.0, tb = std::fmod (t, beat);
+            const double ph = 45.0 * tb + 260.0 * 0.018 * (1.0 - std::exp (-tb / 0.018));       // sweep della cassa
+            double k = std::tanh (6.0 * std::sin (2.0 * mold::kPi * ph) * std::exp (-tb / 0.16)) * (tb < 0.34 ? 1.0 : 0.0);
+            k += rng.bi() * 0.5 * std::exp (-tb / 0.004);
+            double x = 0.85 * k;
+            if (sc == 5)
+            {
+                if (tb > 0.06) x += 0.5 * std::tanh (3.0 * std::sin (2.0 * mold::kPi * 43.6 * (tb - 0.06))) * std::exp (-(tb - 0.06) / 0.12);
+                double saw = 0.0; for (double f : { 174.6, 207.7, 261.6, 349.2 }) saw += 0.12 * 2.0 * (std::fmod (t * f, 1.0) - 0.5);
+                x += saw * std::min (1.0, tb / beat * 2.2) + rng.bi() * 0.01;
+                x = std::tanh (1.8 * x) * 0.75;
+            }
+            s[(size_t) i] = (float) x;
+        }
+        s[(size_t) i] *= (float) scGain;
     }
     for (int k : chord) e.noteOn (k, 0.8);
     for (int pos = 0; pos < n; pos += block)
@@ -104,12 +124,45 @@ int main()
         check (db (rms (r2, 3.0, 5.0)) < -70.0, "senza FREEZE: sul mix pieno tace (dB)", db (rms (r2, 3.0, 5.0)));
     }
 
-    // 6. HUNGER: piu fame, piu suono sul mix a colpi
+    // 6. HUNGER: piu fame, piu suono, senza salti (su una cassa hardtechno vera e su un mix pieno)
+    for (int space = 0; space < 2; ++space)
     {
-        mold::Params p; p.growth = 0.05; p.spore = 0; p.echo = 0;
-        p.hunger = 0.15; const double lo = db (rms (run (p, 8.0, 2), 2.0, 8.0));
-        p.hunger = 0.9;  const double hi = db (rms (run (p, 8.0, 2), 2.0, 8.0));
-        check (hi > lo + 3.0, "HUNGER alto suona di piu (dB di differenza)", hi - lo);
+        mold::Params p; p.spore = 0; p.echo = 0; p.space = space;
+        const int sc = space == 0 ? 4 : 5;
+        double prev = -200.0, lo = 0, hi = 0; bool rising = true, noCliff = true;
+        for (double h : { 0.1, 0.3, 0.5, 0.7, 0.9 })
+        {
+            p.hunger = h; const double lv = db (rms (run (p, 6.0, sc), 1.5, 6.0));
+            if (lv < prev - 0.5) rising = false;
+            if (prev > -150.0 && lv - prev > 20.0) noCliff = false;
+            if (h == 0.1) lo = lv; if (h == 0.9) hi = lv; prev = lv;
+        }
+        snprintf (buf, sizeof (buf), "%s: HUNGER da 0.1 a 0.9 sale sempre, senza salti (dB di differenza)", space == 0 ? "cassa 170 in ABS" : "mix pieno 170 in REL");
+        check (rising && noCliff && hi > lo + 4.0, buf, hi - lo);
+    }
+
+    // 6b. i casi reali di Matteo: a meta HUNGER deve suonare, e scansarsi dalla cassa
+    {
+        auto kickWin = [] (const Run& r, double a, double b)
+        {
+            const double beat = 60.0 / 170.0; double s = 0; int c = 0;
+            for (double t = 6 * beat; t + beat < 7.5; t += beat) { s += rms (r, t + a, t + b) * rms (r, t + a, t + b); ++c; }
+            return 10.0 * std::log10 (s / c + 1e-12);
+        };
+        mold::Params p; p.spore = 0; p.echo = 0; p.hunger = 0.5;
+        p.space = mold::Abs; auto k = run (p, 8.0, 4);
+        check (db (rms (k, 1.5, 8.0)) > -36.0, "cassa 170 in ABS, HUNGER a meta: suona (dB)", db (rms (k, 1.5, 8.0)));
+        check (kickWin (k, 0.24, 0.34) - kickWin (k, 0.015, 0.07) > 6.0, "cassa 170: tra le casse piu forte che sulla cassa (dB)", kickWin (k, 0.24, 0.34) - kickWin (k, 0.015, 0.07));
+        p.form = mold::Swarm; p.colony = 1; p.rate = 1; auto k2 = run (p, 8.0, 4);
+        check (db (rms (k2, 1.5, 8.0)) > -36.0, "cassa 170 in ABS, SWARM per nota a 1/8, HUNGER a meta: suona (dB)", db (rms (k2, 1.5, 8.0)));
+        p = mold::Params(); p.spore = 0; p.echo = 0; p.hunger = 0.5; p.space = mold::Rel;
+        auto f = run (p, 8.0, 5);
+        check (db (rms (f, 1.5, 8.0)) > -36.0, "mix pieno 170 in REL, HUNGER a meta: suona (dB)", db (rms (f, 1.5, 8.0)));
+        auto nz = run (p, 6.0, 6);
+        check (db (rms (nz, 2.0, 6.0)) < -45.0, "rumore fermo in REL, HUNGER a meta: resta quasi zitto (dB)", db (rms (nz, 2.0, 6.0)));
+        const double a = db (rms (f, 1.5, 8.0));
+        scGain = 0.25; const double b = db (rms (run (p, 8.0, 5), 1.5, 8.0)); scGain = 1.0;
+        check (std::fabs (a - b) < 2.0, "lo stesso mix 12 dB piu basso suona uguale (dB di differenza)", a - b);
     }
 
     // 7. intonazione: una nota sola (La 220 Hz), si misura il periodo con l'autocorrelazione

@@ -17,6 +17,11 @@ Ogni push su `main` compila per Mac e mette installer e zip nel ramo `bin`.
 2. Nel menu sidechain dello strumento scegli la traccia (o il gruppo) da ascoltare.
 3. HUNGER decide quanto spazio si prende. In una traccia piena usa SPACE su REL.
 
+## Novita della 0.2.2
+- **Spazio libero misurato banda per banda dentro la sua escursione** (tetto e pavimento recenti), non piu a un livello fisso. Prima con una cassa hardtechno vera suonava solo con HUNGER al massimo e su un mix pieno restava muto. Adesso HUNGER a meta suona sia sulla cassa (ABS) sia sul mix pieno (REL), il risultato non dipende dal volume del sidechain e un rumore fermo resta occupato.
+- Test nuovi in `tests/engine_test.cpp`: cassa distorta a 170 BPM, mix pieno a 170 BPM, rumore fermo, stesso mix 12 dB piu basso.
+- Per compilare sul Mac senza GitHub: `bash "$HOME/Desktop/INFEED PLUGINS/MOLD/build-mold.sh"` (prende il ramo `mac-local`, installa in ~/Library/Audio/Plug-Ins).
+
 ## Novita della 0.2.0
 - **CHORD:** ONE BRAIN (tre voci che si dividono l'accordo, piu pulito su una traccia piena) oppure PER NOTE (una colonia per ogni nota tenuta, piu denso, per un sidechain spoglio come il gruppo delle drums).
 - **SEED:** ogni materiale ha sei "geni" interni (parziali, FM, vibrato, come sale lo stridore...). SEED li muta e sceglie anche i materiali, MUTATE fa un passo piccolo, KEEP e TRASH insegnano i gusti (file INFEED/MOLD/taste.json), ORIGINAL torna ai materiali di serie. SEED non tocca RANGE, SPACE, HUNGER, forma ed effetti.
