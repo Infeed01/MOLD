@@ -1,0 +1,9 @@
+name: Probe runner
+on:
+  push:
+    branches: [diag]
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "runner ok"
