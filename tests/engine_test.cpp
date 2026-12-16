@@ -1,5 +1,6 @@
 // Test automatici del motore di MOLD (senza JUCE). Esce con 0 se passano tutti.
 #include "../Source/MoldEngine.h"
+#include <algorithm>
 #include <cstdio>
 
 static int fails = 0;
@@ -232,6 +233,60 @@ int main()
         }
         check (ok, "SEED: 300 materiali mutati, tutti suonano e restano nei limiti (falliti)", bad);
         std::printf ("      livelli dei materiali mutati: da %.1f a %.1f dB\n", lo, hi);
+    }
+
+    // 12. la frase: con MEMORY al massimo le due battute si ripetono uguali, con un altro seme cambiano, e la densita resta ferma
+    {
+        auto onsets = [] (mold::Params p, double seconds)
+        {
+            // istanti in cui nasce una nota (salto di livello in uscita), a risoluzione di 1/16 a 150 BPM
+            mold::Engine e; e.prepare (48000.0); e.setParams (p);
+            for (int k : { 53, 56, 60, 63, 67 }) e.noteOn (k, 0.8);
+            const int n = (int) (seconds * 48000.0); std::vector<float> L ((size_t) n), R ((size_t) n);
+            std::vector<int> born; int prevCount = 0;
+            for (int pos = 0; pos < n; pos += 64)
+            {
+                e.setTransport (true, pos / 48000.0 * 2.5, 150.0);
+                e.render (L.data() + pos, R.data() + pos, nullptr, nullptr, 64);
+                const int c = e.activeVoices();
+                if (c > prevCount) born.push_back ((int) std::lround (pos / 48000.0 * 2.5 * 4.0));   // in sedicesimi
+                prevCount = c;
+            }
+            return born;
+        };
+        mold::Params p; p.memory = 1.0; p.spore = 0; p.echo = 0; p.mat[0] = p.mat[1] = mold::Organic; p.decay[0] = p.decay[1] = 0.1;
+        auto a1 = onsets (p, 12.8);                      // 8 battute = 4 frasi
+        std::vector<int> ph[4];
+        for (int x : a1) if (x >= 0 && x < 128) ph[x / 32].push_back (x % 32);
+        for (auto& v : ph) { std::sort (v.begin(), v.end()); v.erase (std::unique (v.begin(), v.end()), v.end()); }
+        const bool same = ! ph[1].empty() && ph[1] == ph[2] && ph[2] == ph[3];
+        check (same, "MEMORY al massimo: la frase di 2 battute si ripete uguale (passi nella frase)", (double) ph[2].size());
+        p.patternSeed = 777u; auto b1 = onsets (p, 12.8);
+        std::vector<int> pb; for (int x : b1) if (x >= 64 && x < 96) pb.push_back (x % 32);
+        std::sort (pb.begin(), pb.end()); pb.erase (std::unique (pb.begin(), pb.end()), pb.end());
+        check (pb != ph[2], "NEW PATTERN (altro seme): la frase cambia", (double) pb.size());
+        p.patternSeed = 1u; p.memory = 0.0; auto c1 = onsets (p, 12.8);
+        std::vector<int> pc[4]; for (int x : c1) if (x >= 0 && x < 128) pc[x / 32].push_back (x % 32);
+        for (auto& v : pc) { std::sort (v.begin(), v.end()); v.erase (std::unique (v.begin(), v.end()), v.end()); }
+        check (! (pc[1] == pc[2] && pc[2] == pc[3]), "MEMORY a zero: la frase non si ripete identica", 0.0);
+    }
+
+    // 13. sporco al massimo: i materiali restano intonati
+    for (int m : { (int) mold::Organic, (int) mold::Glass, (int) mold::Howl, (int) mold::Metal })
+    {
+        mold::Params p; p.mat[0] = p.mat[1] = m; p.rangeLo = 200.0; p.rangeHi = 245.0; p.spore = 0; p.echo = 0; p.spread = 0; p.hunger = 1.0; p.rate = 1;
+        p.dirt[0] = p.dirt[1] = 0.85;
+        auto r = run (p, 4.0, 0, 48000.0, 256, { 57 });
+        const int N = 16384, off = 48000;
+        double best = -1; int bestLag = 0;
+        for (int lag = 150; lag <= 300; ++lag)
+        {
+            double s2 = 0; for (int i = 0; i < N; ++i) s2 += (double) r.l[(size_t) (off + i)] * r.l[(size_t) (off + i + lag)];
+            if (s2 > best) { best = s2; bestLag = lag; }
+        }
+        const double hz = 48000.0 / bestLag;
+        snprintf (buf, sizeof (buf), "%s con DIRT 0.85: ancora intonato su 220 Hz (Hz misurati)", names[m]);
+        check (std::fabs (hz - 220.0) < 6.0, buf, hz);
     }
 
     std::printf ("\n%s (%d falliti)\n", fails == 0 ? "TUTTI I TEST PASSATI" : "TEST FALLITI", fails);

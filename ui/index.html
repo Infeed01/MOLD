@@ -70,7 +70,7 @@ select,input{font-size:10px;font-weight:700;color:var(--txt);background:#1d2026;
 
  <div class="rw">
   <div class="box" style="width:318px">
-   <div class="hd">COLONY<span class="sp"></span><button class="p ice" data-t="freeze">FREEZE</button></div>
+   <div class="hd">COLONY<span class="sp"></span><span class="lab" id="pat" style="color:var(--dim)"></span><button class="p act" id="bNewPat">NEW PATTERN</button><button class="p ice" data-t="freeze">FREEZE</button></div>
    <div class="row" style="justify-content:space-between">
     <div class="kw" data-k="growth"><div class="k"><b></b></div><span>GROWTH</span><em></em></div>
     <div class="kw" data-k="retreat"><div class="k"><b></b></div><span>RETREAT</span><em></em></div>
@@ -138,7 +138,7 @@ const bandHz=b=>60*Math.pow(250,b/(NB-1));
 const HELP={hunger:"How badly the mold wants space. Low: only real gaps. High: it also takes half-full space and gets denser.",
 growth:"How long the mold needs to colonise a free space. Short = it jumps into every gap between kicks, long = only into long holes and breaks.",
 retreat:"How fast it runs when the space fills up. Short = it ducks cleanly under the kick, long = it gets squashed.",
-memory:"The mold remembers where it lived (bands and positions in the bar) and goes back there. At zero it is free, at max it almost repeats a pattern.",
+memory:"How faithfully the mold follows its 2-bar phrase (rhythm and melodic line on your chords). 100% = the same phrase every time, lower = more and more random. The mix still decides which notes find room.",
 spread:"Stereo width of the voices and grains.",
 space:"ABS: grows only where there is real silence (bare loops, drum groups, breaks). REL: a band is free when it drops below its usual level (full tracks, between the kicks).",
 freeze:"Freezes the map of free space: the texture stays even if the mix changes. Good to automate.",
@@ -147,8 +147,8 @@ colony:"ONE BRAIN: three voices (low, mid, high) share the chord, cleaner on a f
 rate:"VOICES: rhythmic division. SWARM: grain density.",
 matA:"Material A (the lower one when the slider is in the middle).",matB:"Material B (the upper one when the slider is in the middle).",
 blend:"Left: only A. Middle: A below, B above. Right: only B.",
-decayA:"A: how long each sound lasts.",brightA:"A: brightness.",dirtA:"A: dirt, roughness, jitter.",
-decayB:"B: how long each sound lasts.",brightB:"B: brightness.",dirtB:"B: dirt, roughness, jitter.",
+decayA:"A: how long each sound lasts.",brightA:"A: brightness.",dirtA:"A: industrial dirt inside every note (rattle, broken FM, cracks, feedback). Near zero the material is clean.",
+decayB:"B: how long each sound lasts.",brightB:"B: brightness.",dirtB:"B: industrial dirt inside every note (rattle, broken FM, cracks, feedback). Near zero the material is clean.",
 rangeLo:"Lowest register where the mold can live.",rangeHi:"Highest register where the mold can live.",
 spore:"Reverb whose tail grows only in the holes and shuts when the kick comes in.",sporeSize:"Size and length of the tail.",
 echo:"Delay: repeats that would land on a full space get quieter or skipped.",echoFb:"Number of repeats.",echoTime:"Delay time, synced to the project tempo.",
@@ -207,6 +207,7 @@ function build(init){
  // SEED
  const act=(id,msg,text,local)=>{const b=$(id);b.onclick=()=>{send(msg);if(!BE&&local)local();HINT.t=text};b.onpointerenter=()=>HINT.t=text};
  const GENES=[];for(const s of"AB")for(let i=1;i<=6;i++)GENES.push("gene"+s+i);
+ act("#bNewPat",{t:"newPattern"},"NEW PATTERN — a new 2-bar phrase right away. To change it in the arrangement, automate the New Pattern parameter (each off→on makes a new phrase). The phrase is saved with your project.");
  act("#bSeed",{t:"seed"},"SEED — grows two new materials: it mutates what is inside them (partials, FM, vibrato, how the screech rises...). RANGE, SPACE, HUNGER and effects stay where they are.",()=>{for(const g of GENES)setN(g,Math.random());setN("matA",Math.floor(Math.random()*5)/4);setN("matB",Math.floor(Math.random()*5)/4)});
  act("#bMut",{t:"mutate"},"MUTATE — a small step away from the current materials.",()=>{for(const g of GENES)setN(g,PR[g].n+(Math.random()-.5)*.3)});
  act("#bKeep",{t:"rate",like:true},"KEEP — I like this one. The next SEEDs look near the materials you kept.");
@@ -308,6 +309,7 @@ function onTick(d){
  const on=scLevel>.0005;$("#scled").style.background=on?"var(--acc)":"#2a322d";$("#sctx").textContent=on?"ON":"NO SIGNAL";
  $("#nosc").textContent=on?"":"NO SIDECHAIN SIGNAL — ALL THE SPACE IS FREE";
  $("#sptx").textContent=Math.round(space*100)+"%";$("#vctx").textContent=voices;$("#nttx").textContent=d.notes||0;if(d.bpm)$("#bptx").textContent=Math.round(d.bpm*10)/10;
+ if(d.pat!==undefined)$("#pat").textContent="PATTERN "+d.pat;
  if(d.likes!==undefined)$("#taste").textContent=(d.likes||d.dislikes)?"KEPT "+d.likes+" · TRASHED "+d.dislikes:"";
  pushColumn();drawMap();
 }
@@ -321,11 +323,11 @@ if(BE){BE.addEventListener("init",build);BE.addEventListener("tick",onTick);send
 else{ // anteprima fuori dal plugin: parametri finti e un loop simulato
  const M=["Metal","Organic","Glass","Screech","Howl"];
  const F=(id,name,min,max,def,centre)=>({id,name,min,max,type:"float",centre,def:0,n:0,v:def}),C=(id,name,choices,def)=>({id,name,min:0,max:choices.length-1,type:"choice",choices,def:def/(choices.length-1),n:def/(choices.length-1),v:def}),B=(id,name,def)=>({id,name,min:0,max:1,type:"bool",def:def?1:0,n:def?1:0,v:def?1:0});
- const ps=[F("hunger","HUNGER",0,1,.5),F("growth","Growth",50,2000,90,250),F("retreat","Retreat",1,200,12,20),C("space","Space",["ABS","REL"],1),B("freeze","Freeze",false),F("memory","Memory",0,1,.35),C("form","Form",["SWARM","VOICES"],1),C("rate","Rate",["1/4","1/8","1/8T","1/16","1/16T","1/32"],3),F("rangeLo","Range Low",60,4000,150,400),F("rangeHi","Range High",400,15000,6000,3000),C("matA","Material A",M,4),C("matB","Material B",M,1),F("blend","Blend",0,1,.5),F("decayA","A Decay",0,1,.5),F("brightA","A Bright",0,1,.5),F("dirtA","A Dirt",0,1,.3),F("decayB","B Decay",0,1,.5),F("brightB","B Bright",0,1,.5),F("dirtB","B Dirt",0,1,.3),F("spread","Spread",0,1,.6),F("spore","Spore",0,1,.25),F("sporeSize","Spore Size",0,1,.55),F("echo","Echo",0,1,.15),C("echoTime","Echo Time",["1/16","1/8","1/8D","1/4"],1),F("echoFb","Echo Feedback",0,.9,.45),F("corrode","Corrode",0,1,0),B("corrodeLink","Corrode follows Hunger",false),F("output","Output",-24,6,0),C("colony","Colony",["ONE BRAIN","PER NOTE"],0)];
+ const ps=[F("hunger","HUNGER",0,1,.5),F("growth","Growth",50,2000,90,250),F("retreat","Retreat",1,200,12,20),C("space","Space",["ABS","REL"],1),B("freeze","Freeze",false),F("memory","Memory",0,1,1),C("form","Form",["SWARM","VOICES"],1),C("rate","Rate",["1/4","1/8","1/8T","1/16","1/16T","1/32"],3),F("rangeLo","Range Low",60,4000,150,400),F("rangeHi","Range High",400,15000,6000,3000),C("matA","Material A",M,4),C("matB","Material B",M,1),F("blend","Blend",0,1,.5),F("decayA","A Decay",0,1,.5),F("brightA","A Bright",0,1,.5),F("dirtA","A Dirt",0,1,.55),F("decayB","B Decay",0,1,.5),F("brightB","B Bright",0,1,.5),F("dirtB","B Dirt",0,1,.55),F("spread","Spread",0,1,.6),F("spore","Spore",0,1,.25),F("sporeSize","Spore Size",0,1,.55),F("echo","Echo",0,1,.15),C("echoTime","Echo Time",["1/16","1/8","1/8D","1/4"],1),F("echoFb","Echo Feedback",0,.9,.45),F("corrode","Corrode",0,1,.3),B("corrodeLink","Corrode follows Hunger",false),F("output","Output",-24,6,0),C("colony","Colony",["ONE BRAIN","PER NOTE"],0),B("newPattern","New Pattern",false)];
  for(const s of"AB")for(let i=1;i<=6;i++)ps.push(F("gene"+s+i,s+" Gene "+i,0,1,.5));
  for(const p of ps)if(p.type==="float"){let lo=0,hi=1;for(let i=0;i<40;i++){const m=(lo+hi)/2;if(prevV(p,m)<p.v)lo=m;else hi=m}p.n=p.def=(lo+hi)/2}
  window.DEMO_PRESETS=[{n:"Between The Hits",c:"DRUMS"},{n:"Rust Choir",c:"DRUMS"},{n:"Thin Air",c:"FULL MIX"},{n:"Tail Eater",c:"FULL MIX"},{n:"Cathedral Rot",c:"BREAK"},{n:"Slow Bloom",c:"BREAK"}];
- build({params:ps,version:"0.2.1 preview",preset:0});
+ build({params:ps,version:"0.3.0 preview",preset:0});
  // la mappa dell'anteprima viene dal motore vero: tools/render_cli con MOLD_DUMP scrive tools/preview/map-data.js
  // (loop di prova a 150 BPM, HOWL + ORGANIC, REL, HUNGER 60%). Le manopole qui non la cambiano.
  const sc=document.createElement("script");sc.src="../tools/preview/map-data.js";

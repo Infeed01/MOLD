@@ -17,6 +17,11 @@ Ogni push su `main` compila per Mac e mette installer e zip nel ramo `bin`.
 2. Nel menu sidechain dello strumento scegli la traccia (o il gruppo) da ascoltare.
 3. HUNGER decide quanto spazio si prende. In una traccia piena usa SPACE su REL.
 
+## Novita della 0.3.0
+- **La frase:** VOICES e SWARM seguono una frase di 2 battute (quali passi suonano, in che ordine di importanza, il giro melodico di ogni voce sulle note dell'accordo; la seconda battuta ripete i primi tre quarti della prima e cambia la chiusura). Il mix decide se ogni nota trova spazio. HUNGER aggiunge note dalla piu importante. MEMORY = quanto la frase e rispettata (100% = sempre uguale). Prima MEMORY era un ricordo che si accumulava fino a diventare un tappeto pieno.
+- **NEW PATTERN:** tasto e parametro automatizzabile (ogni passaggio da spento ad acceso = frase nuova). Il seme della frase si salva nel progetto.
+- **Materiali industriali:** sporco dentro ogni nota, prima della somma (METAL lamiera che sbatte, ORGANIC FM che si rompe, GLASS crepe e ring modulator sull'ottava, HOWL saturazione in piu; SCREECH invariato). DIRT parte a 0.55, CORRODE a 0.3. Sotto DIRT 0.12 il materiale resta pulito. Volumi pareggiati tra i materiali, intonazione verificata con DIRT 0.85.
+
 ## Novita della 0.2.2
 - **Spazio libero misurato banda per banda dentro la sua escursione** (tetto e pavimento recenti), non piu a un livello fisso. Prima con una cassa hardtechno vera suonava solo con HUNGER al massimo e su un mix pieno restava muto. Adesso HUNGER a meta suona sia sulla cassa (ABS) sia sul mix pieno (REL), il risultato non dipende dal volume del sidechain e un rumore fermo resta occupato.
 - Test nuovi in `tests/engine_test.cpp`: cassa distorta a 170 BPM, mix pieno a 170 BPM, rumore fermo, stesso mix 12 dB piu basso.

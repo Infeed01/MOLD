@@ -79,6 +79,7 @@ public:
         o->setProperty ("notes", proc.noteCount.load());
         o->setProperty ("space", proc.uiSpace.load());
         o->setProperty ("play", proc.hostPlaying.load());
+        o->setProperty ("pat", (int) (proc.patternSeed.load() % 9973u));
         o->setProperty ("preset", proc.currentPreset.load());
         o->setProperty ("likes", proc.tasteLikes.load()); o->setProperty ("dislikes", proc.tasteDislikes.load());
         if (const int pv = proc.presetVersion.load(); pv != lastPresetVersion) { lastPresetVersion = pv; o->setProperty ("presets", presetList()); }
@@ -104,6 +105,7 @@ public:
         if (t == "preset") { proc.loadPreset ((int) msg.getProperty ("i", -1)); return; }
         if (t == "savePreset") { proc.saveUserPreset (msg.getProperty ("name", "").toString()); return; }
         if (t == "seed") { proc.seed(); return; }
+        if (t == "newPattern") { proc.newPatternRequest.store (true); return; }
         if (t == "mutate") { proc.mutate(); return; }
         if (t == "original") { proc.originalMaterials(); return; }
         if (t == "rate") { proc.rateCurrent ((bool) msg.getProperty ("like", false)); return; }

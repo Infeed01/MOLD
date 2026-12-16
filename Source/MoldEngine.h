@@ -23,6 +23,7 @@ constexpr int kCtl = 32;          // campioni tra due aggiornamenti di controllo
 constexpr int kMaxNotes = 16;
 constexpr int kHowlBuf = 8192;
 constexpr int kGenes = 6;
+constexpr int kPhrase = 64;       // passi massimi di una frase (2 battute a 1/32)
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kLoHz = 60.0, kHiHz = 15000.0;
 
@@ -51,6 +52,7 @@ struct Params
     double corrode = 0.0;
     bool corrodeLink = false;
     double outGain = 1.0;
+    uint32_t patternSeed = 1u;   // la frase: cambia con NEW PATTERN
     int colony = 0;           // 0: una testa sola con tre voci, 1: una colonia per ogni nota tenuta
     double gene[2][kGenes] = { { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 }, { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 } };   // l'interno dei materiali (0.5 = originale), mutato da SEED
 };
@@ -106,11 +108,11 @@ public:
         }
         for (auto& v : voices) { v = Voice{}; v.howl.assign ((size_t) kHowlBuf, 0.0f); }
         std::memset (mem, 0, sizeof (mem));
-        std::memset (stepMem, 0, sizeof (stepMem));
+        tableSeed = p.patternSeed + 1u;   // la frase si costruisce alla prima nota
         for (auto& a : act) a = 0.0f;
         ctlCount = 0; beat = 0.0; lastStep = -1;
         for (auto& l : lastNote) l = -1.0;
-        swarmAcc = 0.0; gateEcho = gateSpore = 1.0; spaceAvg = 1.0;
+        gateEcho = gateSpore = 1.0; spaceAvg = 1.0;
 
         const double k = sr / 44100.0;
         static const int apLen[4] = { 142, 107, 379, 277 };
@@ -203,6 +205,7 @@ private:
         int nRes = 0;
         double lp = 0, dc = 0, dcx = 0, vph = 0, jit = 1, shim = 1, shimT = 1;
         double gn[kGenes] = { 0.5, 0.5, 0.5, 0.5, 0.5, 0.5 };
+        double gPh = 0, gHold = 0, gCrack = 0; int gCnt = 0;   // stato dello sporco
         double x0 = 0, x1 = 0, x2 = 0, x3 = 0, x4 = 0;   // valori del materiale calcolati alla nascita
         int wait = 0;             // campioni di prova prima di suonare: se intanto la banda si riempie, la nota non nasce
         int hw = 0;
@@ -303,10 +306,9 @@ private:
         gateEcho += (gTarget < gateEcho ? gDown : 1.0 - std::exp (-dtc / 0.03)) * (gTarget - gateEcho);
         gateSpore += (gTarget < gateSpore ? gDown : 1.0 - std::exp (-dtc / std::max (0.05, p.growth * 0.6))) * (gTarget - gateSpore);
 
-        // memoria: si spegne piano
-        const float md = (float) std::exp (-dtc / 30.0);
-        for (int b = 0; b < kBands; ++b) for (int s = 0; s < kSteps; ++s) mem[b][s] *= md;
-        for (int v = 0; v < kMaxNotes; ++v) for (int s = 0; s < kSteps; ++s) stepMem[v][s] *= md;
+        // dove la muffa ha suonato (solo per la mappa): si spegne in ~8 s
+        const float md = (float) std::exp (-dtc / 8.0);
+        for (int b = 0; b < kBands; ++b) for (int s2 = 0; s2 < kSteps; ++s2) mem[b][s2] *= md;
 
         // 5. vita: la nota muore se la sua banda si riempie
         const double lifeDown = std::exp (-dtc / (p.retreat * 0.35 + 0.0007)), lifeUp = 1.0 - std::exp (-dtc / 0.005);
@@ -320,80 +322,127 @@ private:
             if (a > act[(size_t) v.band]) act[(size_t) v.band] = a;
         }
 
-        // 4. generazione
+        // 4. generazione: una frase di 2 battute sulla griglia di RATE. La frase (quali passi suonano e il giro melodico)
+        // nasce dal seme del pattern; il mix decide solo se ogni nota trova spazio. MEMORY = quanto la frase e rispettata.
         if (numNotes > 0)
         {
-            const int barStep = ((int) std::floor (std::fmod (std::max (0.0, beat) + 1.0e-6, 4.0) * 4.0)) & (kSteps - 1);
-            if (p.form == Voices)
+            if (p.patternSeed != tableSeed) buildPhrase();
+            static const double stepLen[6] = { 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };
+            const double len = stepLen[std::max (0, std::min (5, p.rate))];
+            const long idx = (long) std::floor (beat / len + 1.0e-6);
+            if (idx != lastStep)
             {
-                static const double stepLen[6] = { 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };
-                const double len = stepLen[std::max (0, std::min (5, p.rate))];
-                const long idx = (long) std::floor (beat / len + 1.0e-6);
-                if (idx != lastStep)
+                lastStep = idx;
+                const int perBar = (int) std::lround (4.0 / len), nSteps = 2 * perBar;
+                const int st = (int) (((idx % nSteps) + nSteps) % nSteps);
+                const int barStep = ((int) std::floor (std::fmod (std::max (0.0, beat) + 1.0e-6, 4.0) * 4.0)) & (kSteps - 1);
+                const double stepSec = len * 60.0 / bpm;
+                if (p.form == Voices)
                 {
-                    lastStep = idx;
-                    const double stepSec = len * 60.0 / bpm;
-                    if (p.colony == 0) for (int v = 0; v < 3; ++v) voiceStep (v, -1, barStep, stepSec, idx);
-                    else for (int i = 0; i < numNotes; ++i) voiceStep (i, i, barStep, stepSec, idx);
+                    if (p.colony == 0) for (int v = 0; v < 3; ++v) voiceStep (v, -1, st, perBar, barStep, stepSec);
+                    else for (int i = 0; i < numNotes; ++i) voiceStep (i, i, st, perBar, barStep, stepSec);
                 }
-            }
-            else
-            {
-                static const double density[6] = { 2.0, 4.0, 7.0, 11.0, 18.0, 30.0 };
-                swarmAcc += density[std::max (0, std::min (5, p.rate))] * (0.4 + 1.6 * p.hunger) * dtc * (p.colony == 0 ? 1.0 : std::pow ((double) numNotes, 0.7));
-                while (swarmAcc >= 1.0) { swarmAcc -= 1.0; if (rng.uni() < 0.8f) swarmGrain (barStep); }
+                else swarmStep (st, perBar, barStep);
             }
         }
-        else lastStep = (long) std::floor (beat / 0.25) - 1000000;   // alla prossima nota si riparte subito
+        else lastStep = (long) std::floor (beat / 0.125) - 1000000;   // alla prossima nota si riparte subito
     }
 
-    double memWeight (int b, int s) const { return (1.0 - p.memory) + p.memory * (0.08 + 3.0 * mem[b][s]); }
+    // numero 0..1 fisso per (seme, a, b, c): la frase e sempre la stessa finche non cambia il seme
+    double hu (uint32_t a, uint32_t b, uint32_t c) const
+    {
+        uint64_t x = (uint64_t) p.patternSeed * 0x9E3779B97F4A7C15ull ^ ((uint64_t) a << 40) ^ ((uint64_t) b << 20) ^ (uint64_t) c;
+        x ^= x >> 30; x *= 0xBF58476D1CE4E5B9ull; x ^= x >> 27; x *= 0x94D049BB133111EBull; x ^= x >> 31;
+        return (double) (x >> 11) * (1.0 / 9007199254740992.0);
+    }
+    // con MEMORY al massimo vale sempre la frase; piu in basso, sempre piu spesso, il caso
+    double pick (uint32_t a, uint32_t b, uint32_t c) { return rng.uni() < p.memory ? hu (a, b, c) : (double) rng.uni(); }
+
+    // la seconda battuta risponde alla prima: ripete i primi tre quarti e cambia la chiusura
+    static int phraseSlot (int st, int perBar) { const int inBar = st % perBar; return (st >= perBar && inBar < (perBar * 3) / 4) ? inBar : st; }
+
+    // accento del passo nella battuta: tempi e controtempi pesano di piu (nell'hardtechno la cassa occupa i tempi, quindi contano i levare)
+    static double accent (int st, int perBar)
+    {
+        const int perBeat = std::max (1, perBar / 4), inBeat = (st % perBar) % perBeat;
+        if (inBeat == 0) return (st % perBar) == 0 ? 0.8 : 0.7;
+        if (perBeat % 2 == 0 && inBeat == perBeat / 2) return 0.9;
+        if (perBeat % 4 == 0 && inBeat % (perBeat / 4) == 0) return 0.5;
+        if (perBeat == 3) return 0.55;
+        return 0.3;
+    }
+
+    void buildPhrase()
+    {
+        tableSeed = p.patternSeed;
+        for (int v = 0; v < kMaxNotes; ++v)
+        {
+            int w = 0;
+            for (int st = 0; st < kPhrase; ++st)
+            {
+                const double r = hu (7u, (uint32_t) v, (uint32_t) st);
+                w += r < 0.28 ? -1 : r < 0.56 ? 1 : r < 0.68 ? 2 : r < 0.8 ? -2 : 0;   // per gradi, ogni tanto un salto
+                w = std::max (-4, std::min (4, w));
+                walk[v][st] = (int8_t) w;
+            }
+        }
+        for (auto& l : lastNote) l = -1.0;
+    }
+
+    double density (int v, bool oneBrain) const
+    {
+        static const double base[3] = { 0.55, 1.0, 0.8 };
+        const double d = 0.2 + 0.65 * p.hunger;
+        return oneBrain ? d * base[v] : d * 1.8 / std::sqrt ((double) numNotes + 0.6);
+    }
 
     //==========================================================================
-    // VOICES: tre voci per registro; ognuna sceglie la nota dell'accordo piu vicina alla precedente tra quelle in una banda libera
-    void voiceStep (int v, int only, int barStep, double stepSec, long idx)
+    // VOICES: ogni voce (o colonia) segue la sua frase; se la nota della frase non ha spazio prende la piu vicina libera, o tace
+    void voiceStep (int v, int only, int st, int perBar, int barStep, double stepSec)
     {
-        // only < 0: testa sola, la voce v (0..2) sceglie tra tutte le note nel suo registro
-        // only >= 0: colonia della nota "only", che si muove tra le sue ottave in tutto RANGE
-        static const double base[3] = { 0.42, 0.7, 0.6 };
-        double prob = (only < 0 ? base[v] : 0.5) * (0.45 + 0.75 * p.hunger);
-        prob *= (1.0 - p.memory) + p.memory * (0.25 + 1.5 * stepMem[v][barStep]);
-        if (only < 0 && v == 0 && (idx & 1) != 0) prob *= 0.35;       // la voce bassa preferisce i tempi forti
-        if (only >= 0) prob *= 0.55 + 0.45 * ((idx + only * 3) % 2 == 0 ? 1.0 : 0.5);   // le colonie non cadono tutte sullo stesso passo
-        if (rng.uni() >= prob) return;
+        const int slot = phraseSlot (st, perBar);
+        const double prio = 0.5 * accent (st, perBar) + 0.5 * pick (1u, (uint32_t) v, (uint32_t) slot);
+        if (prio <= 1.0 - density (std::min (v, 2), only < 0)) return;
 
         const double lr = std::log (p.rangeLo), hr = std::log (p.rangeHi);
         const double lo = only < 0 ? std::exp (lr + (hr - lr) * v / 3.0) : p.rangeLo;
         const double hi = only < 0 ? std::exp (lr + (hr - lr) * (v + 1) / 3.0) : p.rangeHi;
-        double best = -1.0e9; int bestM = -1, bestB = 0;
-        for (int i = (only < 0 ? 0 : only); i < (only < 0 ? numNotes : only + 1); ++i)
-            for (int o = -6; o <= 7; ++o)
-            {
-                const int m = notes[i] + 12 * o;
-                if (m < 12 || m > 132) continue;
-                const double f = midiHz (m);
-                if (f < lo || f >= hi) continue;
-                const int b = bandOf (f);
-                if (b < 0 || b >= kBands || bands[(size_t) b].col <= 0.5) continue;
-                double sc = rng.uni() * 2.0 + p.memory * 14.0 * mem[b][barStep];
-                if (lastNote[v] >= 0.0) { sc -= std::fabs (m - lastNote[v]) * (only < 0 ? 1.0 : 0.12); if (m == (int) lastNote[v]) sc -= 1.5; }
-                if (sc > best) { best = sc; bestM = m; bestB = b; }
-            }
-        if (bestM < 0) return;
+        int cand[96]; int nc = 0;
+        for (int m = 12; m <= 132 && nc < 96; ++m)
+        {
+            bool inChord = false;
+            for (int i = (only < 0 ? 0 : only); i < (only < 0 ? numNotes : only + 1); ++i) if (((m - notes[i]) % 12 + 12) % 12 == 0) inChord = true;
+            const double f = midiHz (m);
+            if (inChord && f >= lo && f < hi) cand[nc++] = m;
+        }
+        if (nc == 0) return;
+        const int target = std::max (0, std::min (nc - 1, nc / 2 + walk[v][slot % kPhrase]));
+        int best = -1, bestD = 1 << 20;
+        const bool free_ = rng.uni() >= p.memory;              // fuori dalla frase: nota libera a caso tra quelle con spazio
+        const int randomStart = (int) (rng.uni() * nc);
+        for (int k = 0; k < nc; ++k)
+        {
+            const int i = free_ ? (randomStart + k) % nc : k;
+            const int b = bandOf (midiHz (cand[i]));
+            if (b < 0 || b >= kBands || bands[(size_t) b].col <= 0.5) continue;
+            const int d = free_ ? k : std::abs (i - target) * 2 + (i < target ? 1 : 0);
+            if (d < bestD) { bestD = d; best = i; }
+        }
+        if (best < 0 || (! free_ && bestD > 6)) return;          // la frase non trova posto: meglio tacere che stonare il giro
+        const int m = cand[best], b = bandOf (midiHz (m));
         const double prev = lastNote[v] >= 0.0 ? midiHz (lastNote[v]) : 0.0;
-        lastNote[v] = bestM;
-        mem[bestB][barStep] = std::min (1.0f, mem[bestB][barStep] + 0.35f);
-        stepMem[v][barStep] = std::min (1.0f, stepMem[v][barStep] + 0.35f);
-        trigger (midiHz (bestM), prev, bestB, stepSec, false);
+        lastNote[v] = m;
+        mem[b][barStep] = std::min (1.0f, mem[b][barStep] + 0.35f);
+        trigger (midiHz (m), prev, b, stepSec, false);
     }
 
-    // SWARM: granuli sulle armoniche delle note tenute, nelle bande libere
-    void swarmGrain (int barStep)
+    // SWARM: granuli sulle armoniche delle note tenute, anche loro sulla griglia e nella frase
+    void swarmStep (int st, int perBar, int barStep)
     {
         static const int harm[7] = { 1, 2, 3, 4, 5, 6, 8 };
-        double total = 0.0;
-        double pickF = 0; int pickB = -1;
-        // scelta casuale pesata in una sola passata
+        const int slot = phraseSlot (st, perBar);
+        const int maxG = p.colony == 0 ? 3 : std::min (6, numNotes);
+        double fl[160]; int bl[160]; int nf = 0;
         for (int i = 0; i < numNotes; ++i)
         {
             const double f0 = midiHz (notes[i]);
@@ -401,17 +450,22 @@ private:
                 for (int h : harm)
                 {
                     const double f = f0 * std::pow (2.0, o) * h;
-                    if (f < p.rangeLo || f > p.rangeHi) continue;
+                    if (f < p.rangeLo || f > p.rangeHi || nf >= 160) continue;
                     const int b = bandOf (f);
                     if (b < 0 || b >= kBands || bands[(size_t) b].col <= 0.5) continue;
-                    const double w = bands[(size_t) b].col * memWeight (b, barStep) / std::sqrt ((double) h);
-                    total += w;
-                    if (rng.uni() * total < w) { pickF = f; pickB = b; }
+                    fl[nf] = f; bl[nf] = b; ++nf;
                 }
         }
-        if (pickB < 0) return;
-        mem[pickB][barStep] = std::min (1.0f, mem[pickB][barStep] + 0.2f);
-        trigger (pickF, 0.0, pickB, 0.0, true);
+        if (nf == 0) return;
+        const double dens = (0.2 + 0.65 * p.hunger) * 0.85;
+        for (int g = 0; g < maxG; ++g)
+        {
+            const double prio = 0.4 * accent (st, perBar) + 0.6 * pick (3u, (uint32_t) g, (uint32_t) slot);
+            if (prio <= 1.0 - dens) continue;
+            const int k = std::min (nf - 1, (int) (pick (4u, (uint32_t) g, (uint32_t) slot) * nf));
+            mem[bl[k]][barStep] = std::min (1.0f, mem[bl[k]][barStep] + 0.2f);
+            trigger (fl[k], 0.0, bl[k], 0.0, true);
+        }
     }
 
     //==========================================================================
@@ -665,6 +719,50 @@ private:
             }
         }
 
+        // sporco industriale dentro la nota (prima della somma, cosi gli accordi non diventano pappa).
+        // Sotto DIRT 0.12 il materiale resta pulito. SCREECH ha gia il suo attrito.
+        if (v.dirt > 0.12 && v.mat != Screech)
+        {
+            const double k = (v.dirt - 0.12) / 0.88;
+            const double isr2 = 1.0 / sr;
+            switch (v.mat)
+            {
+                case Metal:      // lamiera che sbatte: quello che supera la soglia fa ronzare un'onda quadra sulla nota
+                    for (int i = 0; i < n; ++i)
+                    {
+                        v.gPh += v.f * isr2; if (v.gPh >= 1.0) v.gPh -= 1.0;
+                        const double x = out[i], over = std::max (0.0, std::fabs (x) - 0.12 * (1.0 - 0.6 * k));
+                        out[i] = (float) (x + 1.6 * k * over * (v.gPh < 0.5 ? 1.0 : -1.0));
+                    }
+                    break;
+                case Organic:    // FM che si rompe: si piega, perde bit e campioni
+                {
+                    const double q = std::pow (2.0, 9.0 - 6.0 * k);
+                    const int hold = 1 + (int) (k * 5.0);
+                    for (int i = 0; i < n; ++i)
+                    {
+                        if (v.gCnt++ % hold == 0) v.gHold = std::sin (out[i] * (1.0 + 2.2 * k) * 1.5707963);
+                        out[i] = (float) (std::round (v.gHold * q) / q);
+                    }
+                    break;
+                }
+                case Glass:      // crepe e ring modulator sull'ottava (resta intonato)
+                    for (int i = 0; i < n; ++i)
+                    {
+                        v.gPh += 2.0 * v.f * isr2; if (v.gPh >= 1.0) v.gPh -= 1.0;
+                        v.gCrack *= 0.985;
+                        if (v.rng.uni() < 0.0025 * k) v.gCrack = v.rng.bi() * 0.9;
+                        const double x = out[i] * (1.0 - 0.7 * k + 0.7 * k * fsin (v.gPh));
+                        out[i] = (float) (x + v.gCrack * k * 0.5 * (0.3 + std::fabs (x)));
+                    }
+                    break;
+                default: break;  // HOWL: gia piegato da DIRT nel suo ciclo, qui solo la saturazione
+            }
+            static const double comp[5] = { 0.45, 0.75, 1.3, 0.0, 0.75 };   // lo sporco non deve abbassare il volume
+            const double drive = 1.0 + 5.0 * k * k + 1.5 * k, norm = (1.0 + comp[v.mat] * k) / std::pow (drive, 0.5);
+            for (int i = 0; i < n; ++i) out[i] = (float) (std::tanh (drive * out[i] + 0.12 * k) * norm - std::tanh (0.12 * k) * norm);
+        }
+
         const double a = v.amp;
         for (int i = 0; i < n; ++i)
         {
@@ -768,12 +866,13 @@ private:
     std::array<Band, kBands> bands;
     std::array<Voice, kMaxVoices> voices;
     float mem[kBands][kSteps] = {};
-    float stepMem[kMaxNotes][kSteps] = {};
+    int8_t walk[kMaxNotes][kPhrase] = {};
+    uint32_t tableSeed = 0u;
     std::array<float, kBands> act {};
     int notes[kMaxNotes] = {}; bool held[kMaxNotes] = {}; int numNotes = 0;
     double velocity = 0.8, lastNote[kMaxNotes] = {};
     int ctlCount = 0; long lastStep = -1;
-    double swarmAcc = 0.0, gateEcho = 1.0, gateSpore = 1.0, spaceAvg = 1.0;
+    double gateEcho = 1.0, gateSpore = 1.0, spaceAvg = 1.0;
     Rng rng;
 
     std::vector<float> ap[4], fdn[4], echoL, echoR;

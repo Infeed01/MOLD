@@ -62,6 +62,10 @@ public:
     void rateCurrent (bool like);
     std::atomic<int> tasteLikes { 0 }, tasteDislikes { 0 };
 
+    // la frase (VOICES e SWARM): il seme si cambia con NEW PATTERN e si salva nel progetto
+    std::atomic<uint32_t> patternSeed { 1u };
+    std::atomic<bool> newPatternRequest { false };
+
     // scelte della pagina che non sono parametri: si salvano con il progetto
     juce::String getUiState() const { const juce::SpinLock::ScopedLockType l (uiLock); return uiState; }
     void setUiState (const juce::String& s) { const juce::SpinLock::ScopedLockType l (uiLock); uiState = s; }
@@ -88,6 +92,9 @@ private:
     std::vector<Preset> presets;
     std::vector<Taste> likes, dislikes;
     juce::Random rng;
+    bool lastNewPattern = false;
+    uint32_t seedState = 0x2545F491u;
+    uint32_t nextSeed() { seedState ^= seedState << 13; seedState ^= seedState >> 17; seedState ^= seedState << 5; return (seedState ^ patternSeed.load()) | 1u; }
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MoldProcessor)
 };

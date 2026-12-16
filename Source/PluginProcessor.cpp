@@ -54,6 +54,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout MoldProcessor::createLayout(
     c (pid::colony, "Colony", { "ONE BRAIN", "PER NOTE" });
     for (int k = 0; k < mold::kGenes; ++k) f (pid::geneA1 + k, "A Gene " + juce::String (k + 1), NR (0.0f, 1.0f));
     for (int k = 0; k < mold::kGenes; ++k) f (pid::geneB1 + k, "B Gene " + juce::String (k + 1), NR (0.0f, 1.0f));
+    b (pid::newPattern, "New Pattern");   // da automatizzare: ogni volta che passa da spento ad acceso nasce una frase nuova
     jassert (next == pid::count);
     return l;
 }
@@ -68,7 +69,8 @@ MoldProcessor::MoldProcessor()
         params[(size_t) i] = apvts.getParameter (pid::names[i]);
         jassert (raws[(size_t) i] != nullptr && params[(size_t) i] != nullptr);
     }
-    for (auto& a : uiCol) a.store (2.0f);   // 2 = nessun blocco audio dall'ultima lettura
+    for (auto& a : uiCol) a.store (2.0f);
+    patternSeed.store ((uint32_t) juce::Random::getSystemRandom().nextInt() | 1u);   // ogni istanza nuova parte con la sua frase   // 2 = nessun blocco audio dall'ultima lettura
     loadFactoryPresets();
     scanUserPresets();
     loadTaste();
@@ -93,7 +95,9 @@ void MoldProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     for (auto& b : scBuf) b.assign ((size_t) juce::jmax (8192, samplesPerBlock), 0.0f);
     engine.prepare (sampleRate);
-    engine.setParams (paramsFromValues (currentValues().data()));
+    auto prm = paramsFromValues (currentValues().data());
+    prm.patternSeed = patternSeed.load();
+    engine.setParams (prm);
 }
 
 void MoldProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -122,7 +126,17 @@ void MoldProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     buffer.clear();
     if (buffer.getNumChannels() < 2 || n == 0) { midi.clear(); return; }
 
-    engine.setParams (paramsFromValues (currentValues().data()));
+    // NEW PATTERN: dal tasto della pagina o dall'automazione (fronte di salita)
+    {
+        const bool on = raws[(size_t) pid::newPattern]->load (std::memory_order_relaxed) > 0.5f;
+        if ((on && ! lastNewPattern) || newPatternRequest.exchange (false)) patternSeed.store (nextSeed());
+        lastNewPattern = on;
+    }
+    {
+        auto prm = paramsFromValues (currentValues().data());
+        prm.patternSeed = patternSeed.load (std::memory_order_relaxed);
+        engine.setParams (prm);
+    }
     bool isPlaying = false; double ppq = -1.0, bpm = currentBpm.load (std::memory_order_relaxed);
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
@@ -177,6 +191,7 @@ void MoldProcessor::getStateInformation (juce::MemoryBlock& destData)
     {
         // solo nel progetto: le scelte della pagina e il nome del preset scelto, per ritrovarli quando si riapre
         const auto u = getUiState(); if (u.isNotEmpty()) xml->setAttribute ("ui", u);
+        xml->setAttribute ("patternSeed", juce::String ((juce::int64) patternSeed.load()));   // la frase resta quella quando riapri il progetto
         const int cp = currentPreset.load();
         if (cp >= 0 && cp < (int) presets.size()) { xml->setAttribute ("presetName", presets[(size_t) cp].name); xml->setAttribute ("presetUser", presets[(size_t) cp].user ? 1 : 0); }
         copyXmlToBinary (*xml, destData);
@@ -195,7 +210,8 @@ void MoldProcessor::setStateInformation (const void* data, int sizeInBytes)
             const auto nm = xml->getStringAttribute ("presetName"); const bool user = xml->getIntAttribute ("presetUser") != 0;
             for (int i = 0; i < (int) presets.size(); ++i) if (presets[(size_t) i].name == nm && presets[(size_t) i].user == user) { found = i; break; }
         }
-        xml->removeAttribute ("ui"); xml->removeAttribute ("presetName"); xml->removeAttribute ("presetUser");
+        if (xml->hasAttribute ("patternSeed")) patternSeed.store ((uint32_t) xml->getStringAttribute ("patternSeed").getLargeIntValue() | 1u);
+        xml->removeAttribute ("ui"); xml->removeAttribute ("presetName"); xml->removeAttribute ("presetUser"); xml->removeAttribute ("patternSeed");
         apvts.replaceState (juce::ValueTree::fromXml (*xml));
         currentPreset.store (found);
     }
@@ -252,10 +268,11 @@ void MoldProcessor::loadPreset (int index)
         if (auto xml = juce::parseXML (p.file))
             if (xml->hasTagName (apvts.state.getType())) apvts.replaceState (juce::ValueTree::fromXml (*xml));
         params[(size_t) pid::output]->setValueNotifyingHost (keepOut);
+        params[(size_t) pid::newPattern]->setValueNotifyingHost (0.0f);
     }
     else
     {
-        for (int i = 0; i < pid::count; ++i) if (i != pid::output) setValue (i, p.values[(size_t) i]);
+        for (int i = 0; i < pid::count; ++i) if (i != pid::output && i != pid::newPattern) setValue (i, p.values[(size_t) i]);
     }
     currentPreset.store (index);
 }

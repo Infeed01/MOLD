@@ -10,6 +10,7 @@ enum
     matA, matB, blend, decayA, brightA, dirtA, decayB, brightB, dirtB, spread,
     spore, sporeSize, echo, echoTime, echoFb, corrode, corrodeLink, output,
     colony, geneA1, geneA2, geneA3, geneA4, geneA5, geneA6, geneB1, geneB2, geneB3, geneB4, geneB5, geneB6,
+    newPattern,
     count
 };
 static const char* const names[count] =
@@ -17,15 +18,17 @@ static const char* const names[count] =
     "hunger", "growth", "retreat", "space", "freeze", "memory", "form", "rate", "rangeLo", "rangeHi",
     "matA", "matB", "blend", "decayA", "brightA", "dirtA", "decayB", "brightB", "dirtB", "spread",
     "spore", "sporeSize", "echo", "echoTime", "echoFb", "corrode", "corrodeLink", "output",
-    "colony", "geneA1", "geneA2", "geneA3", "geneA4", "geneA5", "geneA6", "geneB1", "geneB2", "geneB3", "geneB4", "geneB5", "geneB6"
+    "colony", "geneA1", "geneA2", "geneA3", "geneA4", "geneA5", "geneA6", "geneB1", "geneB2", "geneB3", "geneB4", "geneB5", "geneB6",
+    "newPattern"
 };
 // valori predefiniti (veri, non normalizzati): growth e retreat in ms, output in dB, le scelte per indice
 static const float defaults[count] =
 {
     0.5f, 90.0f, 12.0f, 1.0f, 0.0f, 1.0f, 1.0f, 3.0f, 150.0f, 6000.0f,   // MEMORY parte dal massimo (scelta di Matteo): per il caos si abbassa
-    4.0f, 1.0f, 0.5f, 0.5f, 0.5f, 0.3f, 0.5f, 0.5f, 0.3f, 0.6f,
-    0.25f, 0.55f, 0.15f, 1.0f, 0.45f, 0.0f, 0.0f, 0.0f,
-    0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f
+    4.0f, 1.0f, 0.5f, 0.5f, 0.5f, 0.55f, 0.5f, 0.5f, 0.55f, 0.6f,   // DIRT parte a 0.55: industriale di base, a 0 torna pulito
+    0.25f, 0.55f, 0.15f, 1.0f, 0.45f, 0.3f, 0.0f, 0.0f,               // CORRODE parte gia un po' attivo
+    0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f,
+    0.0f
 };
 }
 
